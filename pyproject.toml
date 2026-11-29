@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dnschecker"
+dynamic = ["version"]
+description = "Evaluate the DNS configuration and security of an organization's domain: delegation, nameservers, server behaviour, DNSSEC chain of trust, records, CAA, hostnames, takeover risks and propagation."
+readme = "docs/README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+    "dnspython>=2.6",
+    "httpx>=0.27",
+    "cryptography>=42",  # DNSSEC signature validation
+    "rich>=13",
+    "tldextract>=5.1",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "respx>=0.21"]
+
+[project.scripts]
+dnschecker = "dnschecker.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "dnschecker.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dnschecker = ["data/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
