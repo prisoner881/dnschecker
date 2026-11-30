@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.2** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.2`. `dnschecker --version` prints that line too.
+Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.3`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -114,13 +114,13 @@ For every discovered hostname, plus the domain itself, `www` and the wildcard (i
 
 * **A CNAME chain that ends in a name that doesn't exist.**
   * If the target's registrable domain is not registered, anyone can register it and take over the name: FAIL. When RDAP confirms the domain is unregistered, the finding says so; otherwise it says the domain doesn't exist in DNS.
-  * If the target belongs to a hosting service where the resource can be claimed again: FAIL, or WARN for services where that is only possible in some configurations.
+  * If the target belongs to a hosting service where the resource can be claimed again: FAIL, or WARN for services where that is only possible in some configurations. The shape of the name counts. A name the customer chose (`<app>.azurewebsites.net`, `<label>.<region>.cloudapp.azure.com`, `<name>.<region>.elasticbeanstalk.com`) can be claimed. A name the service generated (a GUID label, a random environment ID) can't be, nor can a name at a retired service. A name that needs special setup to re-create (an App Service Environment) is WARN.
   * If the target can't be registered by anyone (a special-use name such as `.invalid`, a top-level domain that doesn't exist in public DNS, or the organization's own brand top-level domain): INFO. It isn't a takeover risk, but it exposes internal naming.
   * Otherwise it is a stale alias whose target nobody else can create, as far as can be told: INFO.
 
   Findings of one kind are grouped into a single finding that gives the count and the first names; the JSON lists every name.
 * **A CNAME to a takeover-prone service whose target still resolves.** The host is fetched over HTTPS and HTTP, and the body is compared with the service's "unclaimed resource" page. `--no-http` or `--passive` turns this off.
-* **A subdomain that fails to resolve** is traced to its delegation. If all of the delegated nameservers refuse it, the delegation is broken. When those servers belong to a DNS hosting provider where anyone can create a zone, it can be claimed (FAIL).
+* **A subdomain that fails to resolve** is traced to its delegation. If none of the delegated nameservers serve it, the delegation is broken. When those servers belong to a DNS hosting provider where anyone can create a zone, and at least one of them answers with a refusal (timeouts alone could be the checking host's network), it can be claimed: FAIL, or WARN for providers that assign each account its own nameservers.
 * **SPF `include:` and `redirect=` domains** that aren't registered.
 
 The service fingerprints come from public community research on takeover-prone services (`src/dnschecker/data/takeover.py`).

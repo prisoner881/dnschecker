@@ -260,3 +260,21 @@ def test_registration_state_special_names():
     assert asyncio.run(registration_state(run, "ms123.msv1.invalid"))[0] == "reserved"
     assert asyncio.run(registration_state(run, "x.marketplace.aws.acme", owner="acme.com"))[0] == "own_tld"
     assert asyncio.run(registration_state(run, "dorms-1.sunet"))[0] == "internal"
+
+
+def test_claimability_by_name_shape():
+    from dnschecker.data.takeover import claimability
+
+    def st(t):
+        return claimability(t)[1]
+
+    assert st("myapp.azurewebsites.net") == "vulnerable"
+    assert st("app.my-ase.p.azurewebsites.net") == "edge"  # needs a whole App Service Environment
+    assert st("label.eastus.cloudapp.azure.com") == "vulnerable"
+    assert st("020d249c-1ab9-4585-b2cd-abd373eb016c.cloudapp.net") == "none"  # generated GUID
+    assert st("prof.trafficmanager.net") == "vulnerable"
+    assert st("a.b.trafficmanager.net") == "none"
+    assert st("env.us-east-1.elasticbeanstalk.com") == "vulnerable"
+    assert st("env.abc123xyz.us-east-1.elasticbeanstalk.com") == "none"  # random ID
+    assert st("endpoint.azureedge.net") == "none"  # retired service
+    assert st("example.com") == "none"

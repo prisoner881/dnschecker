@@ -211,7 +211,7 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. Findings of
 | `takeover.unclaimed` | FAIL / WARN (edge-case services) | The service answers that the resources are unclaimed. |
 | `takeover.internal_target` | INFO | CNAMEs to names nobody can register (special-use, non-public or own brand TLD). |
 | `takeover.dangling_cname` | INFO | Stale CNAMEs to names that don't exist and that nobody else can create. |
-| `takeover.claimable_delegation` | FAIL | Subdomain delegated to a DNS provider that doesn't serve it. |
+| `takeover.claimable_delegation` | FAIL / WARN (providers that assign nameservers per account) | Subdomain delegated to a DNS provider that doesn't serve it. |
 | `takeover.lame_subdelegation` | WARN | Broken subdomain delegation. |
 | `takeover.ns_unregistered` | FAIL | Subdomain delegated to a nameserver whose domain is unregistered. |
 | `takeover.spf_include_unregistered` | FAIL | SPF include/redirect domain not registered. |

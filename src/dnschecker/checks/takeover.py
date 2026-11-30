@@ -17,7 +17,7 @@ import asyncio
 import re
 
 from ..context import Ctx
-from ..data.takeover import Service, match_dns_provider, match_service
+from ..data.takeover import EDGE_DNS_PROVIDERS, Service, claimability, match_dns_provider, match_service
 from ..dns import norm_name
 from ..domains import in_domain, org_domain
 from ..lookups import registration_state
@@ -41,8 +41,14 @@ async def _dangling(ctx: Ctx, h: dict, rows: list) -> None:
     name, chain = h["name"], h["cname_chain"]
     final = chain[-1]
     svc = next((s for s in (match_service(x) for x in reversed(chain)) if s), None)
+    claim = "none"
+    for x in reversed(chain):
+        s2, st = claimability(x)
+        if s2 is not None:
+            svc, claim = s2, st
+            break
     row = {"name": name, "target": final, "service": svc.name if svc else "",
-           "edge": bool(svc and svc.status == "edge")}
+           "edge": claim == "edge" or bool(svc and svc.status == "edge" and not svc.nxdomain)}
     if h["rcode"] == "NXDOMAIN":
         zone = ctx.facts.get("zone", ctx.domain)
         state, how = ("registered", "")
@@ -53,7 +59,7 @@ async def _dangling(ctx: Ctx, h: dict, rows: list) -> None:
             row["risk"] = "unregistered_target"
         elif state in ("reserved", "internal", "own_tld"):
             row["risk"] = "internal_target"
-        elif svc and svc.nxdomain:
+        elif claim in ("vulnerable", "edge"):
             row["risk"] = "claimable"
         else:
             row["risk"] = "dangling"
@@ -87,7 +93,8 @@ def _report(c: CheckResult, rows: list) -> None:
                     "is not registered: anyone can register it and take over the name") if one else
                    (f"{n} hostnames are CNAMEs to names whose domain is not registered: anyone can register those "
                     f"domains and take the names over: {_examples(rs)}"),
-                   f"{rs[0].get('how', '')}. Remove the records or register the domains.")
+                   f"{rs[0].get('how', '')}. Remove the records or register the domains. Whether an outsider can "
+                   "register them depends on the registry's rules for that top-level domain.")
         elif risk in ("claimable", "unclaimed"):
             sev = c.warn if edge else c.fail
             if risk == "claimable":
@@ -137,7 +144,7 @@ async def _delegation(ctx: Ctx, c: CheckResult, name: str, findings: list) -> No
     if any(f.get("name") == cut for f in findings):
         return
     nshosts = sorted({norm_name(r.target) for r in ns_rr})
-    dead, providers = [], set()
+    dead, providers, refused = [], set(), 0
     for nh in nshosts:
         ips, _ = await ctx.dns.addresses(nh)
         ip = next((i for i in ips if ":" not in i), None)
@@ -153,17 +160,21 @@ async def _delegation(ctx: Ctx, c: CheckResult, name: str, findings: list) -> No
         r = await ctx.dns.ask(ip, cut, "SOA")
         if not r.ok or r.msg.rcode() != 0 or not r.msg.flags & dns.flags.AA:
             dead.append(nh)
+            refused += r.ok  # an explicit answer, not a timeout
             p = match_dns_provider(nh)
             if p:
                 providers.add(p)
     if dead and len(dead) == len(nshosts):
         row = {"name": cut, "target": ", ".join(nshosts), "service": ", ".join(sorted(providers))}
-        if providers:
+        if providers and refused:  # at least one server said no, rather than timing out
             row["risk"] = "claimable_delegation"
-            c.fail("claimable_delegation", f"{cut} is delegated to {', '.join(sorted(providers))} nameservers "
-                   f"({', '.join(nshosts[:4])}) that do not serve it: anyone can create the zone there and take over "
-                   f"{cut} and everything below it", "Remove the NS records for the subdomain, or re-create the zone "
-                   "in the same account.")
+            edge = providers <= EDGE_DNS_PROVIDERS
+            (c.warn if edge else c.fail)(
+                "claimable_delegation", f"{cut} is delegated to {', '.join(sorted(providers))} nameservers "
+                f"({', '.join(nshosts[:4])}) that do not serve it: anyone can create the zone there and take over "
+                f"{cut} and everything below it", "Remove the NS records for the subdomain, or re-create the zone in "
+                "the same account." + (" This provider assigns nameservers per account, so a claimant must be given "
+                                       "these same ones: possible, but not assured." if edge else ""))
         else:
             row["risk"] = "lame_delegation"
             c.warn("lame_subdelegation", f"{cut} is delegated to nameservers that do not serve it "

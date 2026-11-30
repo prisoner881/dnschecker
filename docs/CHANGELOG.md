@@ -7,6 +7,31 @@ number (0.1.1, …). New checks and features bump the middle number (0.2.0,
 …). From 1.0.0, changes that break the CSV or JSON layout or rename finding
 identifiers bump the first number.
 
+## 0.1.3 — 2026-11-30
+
+Fixes from the third 100-domain validation run, on 0.1.2. The passive
+hostname source found many more live dangling records; checking each one
+showed a few that nobody could actually claim.
+
+### Fixed
+- **Every dangling CNAME at a takeover-prone service counted as claimable,
+  whatever the shape of the name.** Claimability now follows how the service
+  names resources.
+  - A name with a generated GUID label, or an environment name with a random
+    ID, can't be chosen by anyone, so it isn't claimable.
+  - A Traffic Manager or similar name with more labels than the service
+    allows isn't claimable either.
+  - An App Service Environment name needs that whole environment re-created,
+    so it is WARN.
+  - A retired service, where no new endpoints can be created, isn't
+    claimable.
+- **A subdomain delegation could be called claimable on timeouts alone,**
+  which could be the checking host's network. At least one delegated server
+  must now answer with a refusal. Providers that assign each account its own
+  nameservers are WARN, since a claimant must be given the same ones.
+- An unregistered CNAME target's finding now notes that registering it
+  depends on the registry's rules.
+
 ## 0.1.2 — 2026-11-30
 
 Fixes from the second 100-domain validation run, on 0.1.1.
