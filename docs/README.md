@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.1** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.1`. `dnschecker --version` prints that line too.
+Current version: **0.1.2** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.2`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -100,12 +100,13 @@ DNS offers no way to list a zone's names, so the tool collects them from every s
 
 * **Zone transfer.** If any server allows AXFR, the whole zone is read (and the open transfer is a FAIL).
 * **NSEC walking.** If the zone uses plain NSEC, the NSEC chain is followed from the apex (up to 500 records, `--no-nsec-walk` to turn off). Online signers that use minimal or compact denial can't be walked, and the tool recognizes them.
-* **Certificate Transparency.** Two independent CT search services (`--no-ct` to turn off).
+* **Certificate Transparency.** Two independent CT search services (`--no-ct` to turn off). One of them limits anonymous use to a small hourly allowance, so without a key it reads one page of results per domain. A free API key (`DNSCHECKER_CERTSPOTTER_KEY`) raises the allowance, and up to 10 pages are then read. A source that fails or is rate-limited is reported.
+* **Passive sources.** A free subdomain-aggregation service that collects names from passive DNS and other public data (`--no-passive-sources` to turn off).
 * **SRV records** for about 30 common services.
 * **The zone's own records**: nameserver, MX, SOA primary and SRV targets inside the domain.
 * **Common names**: about 270 (`--no-wordlist` to turn off, `--wordlist FILE` to add your own). When the zone has a wildcard, guessed names that only resolve through it are dropped.
 
-Up to 1000 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it.
+Up to 1000 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it. Names from certificates or passive data that no longer exist in DNS are counted but not listed, unless they still have a CNAME (which the takeover check needs) or their lookups fail.
 
 ### Takeover detection
 
@@ -186,7 +187,8 @@ Each check has a confidence (`high`, `medium`, `low`) saying how sure the result
 * **The root servers**, for the once-per-run check that direct queries work.
 * **RDAP** via the `rdap.org` bootstrap service: registration data, and confirmation that a domain is unregistered. **WHOIS** through IANA's WHOIS service when a registry has no RDAP.
 * **An IP-to-ASN mapping service over DNS** (`origin.asn.cymru.com` and `origin6.asn.cymru.com`): the networks the nameservers are in.
-* **Certificate Transparency**: `crt.sh` and the Cert Spotter API.
+* **Certificate Transparency**: `crt.sh` and the Cert Spotter API (optional key in `DNSCHECKER_CERTSPOTTER_KEY`).
+* **Passive hostname data**: the `api.subdomain.center` aggregation service.
 * **Public resolvers** for the propagation check, and the deliberately broken domain `dnssec-failed.org` to tell which of them validate.
 * **The public suffix list** (snapshot bundled with `tldextract`; no download at run time), for registrable domains.
 

@@ -62,6 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("--no-whois", action="store_true",
                      help="skip the port-43 WHOIS fallback used when a registry has no RDAP")
     chk.add_argument("--no-ct", action="store_true", help="skip the Certificate Transparency hostname search")
+    chk.add_argument("--no-passive-sources", action="store_true",
+                     help="skip the subdomain-aggregation service used for hostname discovery")
     chk.add_argument("--no-wordlist", action="store_true", help="don't try the built-in list of common hostnames")
     chk.add_argument("--wordlist", metavar="FILE", help="extra hostnames to try, one label per line")
     chk.add_argument("--no-nsec-walk", action="store_true", help="don't enumerate NSEC-signed zones")
@@ -101,6 +103,8 @@ def apply_args(settings: Settings, args: argparse.Namespace) -> Settings:
         s.whois = False
     if args.no_ct:
         s.ct = False
+    if args.no_passive_sources:
+        s.passive_sources = False
     if args.no_wordlist:
         s.wordlist = False
     if args.wordlist:

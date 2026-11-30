@@ -151,6 +151,13 @@ async def run(ctx: Ctx) -> CheckResult:
             continue
         diff = [ip for ip in plain if views[ip][t] is not None and views[ip][t].rcode == "NOERROR"
                 and set(views[ip][t].records) != want and ip not in nx]
+        if t not in ("A", "AAAA"):
+            # Only some of the records and nothing else: the resolver truncated
+            # a large answer (some never retry over TCP). Not stale data.
+            partial = [ip for ip in diff if views[ip][t].records and set(views[ip][t].records) < want]
+            if partial:
+                c.data.setdefault("partial_answers", {})[t] = sorted(plain[ip][0].operator for ip in partial)
+            diff = [ip for ip in diff if ip not in partial]
         if not diff:
             continue
         c.data.setdefault("differences", {})[t] = {

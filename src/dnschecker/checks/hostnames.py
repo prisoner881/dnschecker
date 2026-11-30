@@ -50,7 +50,7 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
 
     async def crtsh():
         last = ""
-        for attempt in range(2):
+        for attempt in range(3):  # its web front end fails often; 404 and 5xx are usually transient
             try:
                 r = await ctx.http.client.get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json",
                                                                          "exclude": "expired"}, timeout=60)
@@ -62,24 +62,29 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
                 last = f"HTTP {r.status_code}"
             except Exception as e:  # noqa: BLE001
                 last = type(e).__name__
-            if attempt == 0:
-                await asyncio.sleep(2)
+            if attempt < 2:
+                await asyncio.sleep((3, 10)[attempt])
         errors.append(f"crt.sh: {last}")
 
     async def certspotter():
         after = None
-        for _ in range(CT_PAGES):  # results come in pages; follow them
+        key = ctx.settings.certspotter_key
+        headers = {"authorization": f"Bearer {key}"} if key else {}
+        # Without a key the hourly allowance is small: one page per domain.
+        for _ in range(CT_PAGES if key else 1):
             params = {"domain": domain, "include_subdomains": "true", "expand": "dns_names"}
             if after:
                 params["after"] = after
             try:
-                r = await ctx.http.client.get("https://api.certspotter.com/v1/issuances", params=params, timeout=40)
+                r = await ctx.http.client.get("https://api.certspotter.com/v1/issuances", params=params, timeout=40,
+                                              headers=headers)
             except Exception as e:  # noqa: BLE001
                 errors.append(f"certspotter: {type(e).__name__}")
                 return
             if r.status_code != 200:
                 if not after:
-                    errors.append(f"certspotter: HTTP {r.status_code}")
+                    why = " (rate limit; an API key raises it)" if r.status_code == 429 and not key else ""
+                    errors.append(f"certspotter: HTTP {r.status_code}{why}")
                 return  # a later page refused (rate limit): keep what we have
             rows = r.json()
             for row in rows:
@@ -91,6 +96,18 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
 
     await asyncio.gather(crtsh(), certspotter())
     return names, errors
+
+
+async def passive_names(ctx: Ctx, domain: str) -> tuple[set[str], str]:
+    """Names from a free subdomain-aggregation service (passive DNS and other public sources)."""
+    try:
+        r = await ctx.http.client.get("https://api.subdomain.center/", params={"domain": domain}, timeout=40)
+        if r.status_code != 200:
+            return set(), f"HTTP {r.status_code}"
+        data = r.json()
+        return {str(n).strip().lower() for n in data if isinstance(n, str)}, ""
+    except Exception as e:  # noqa: BLE001
+        return set(), type(e).__name__
 
 
 async def nsec_walk(ctx: Ctx, zone: str) -> list[str]:
@@ -189,13 +206,19 @@ async def run(ctx: Ctx) -> CheckResult:
         c.data["ct_errors"] = errors
         c.data["ct_wildcards"] = sorted({n for n in names if n.startswith("*.")})[:50]
 
+    if ctx.settings.passive_sources:
+        pnames, perr = await passive_names(ctx, d)
+        add(pnames, "passive sources")
+        if perr:
+            c.data["passive_error"] = perr
+
     # Common names.
     wc = ctx.facts.get("wildcard") or {}
     if ctx.settings.wordlist:
         add({f"{w}.{d}" for w in wordlist(ctx.settings.wordlist_file)}, "wordlist")
 
     prio = {"zone transfer": 0, "NSEC walk": 1, "SRV": 2, "records": 3, "SRV target": 3,
-            "certificate transparency": 4, "wordlist": 9}
+            "certificate transparency": 4, "passive sources": 5, "wordlist": 9}
     ordered = sorted(sources, key=lambda n: (min(prio.get(s, 5) for s in sources[n]), n))
     limit = ctx.settings.max_hostnames
     if len(ordered) > limit:
@@ -209,6 +232,7 @@ async def run(ctx: Ctx) -> CheckResult:
 
     resolved = await asyncio.gather(*(one(n) for n in ordered))
     hosts = []
+    gone = 0
     wc_a = set(wc.get("A") or [])
     wc_cname = wc.get("CNAME")
     for h in resolved:
@@ -218,8 +242,11 @@ async def run(ctx: Ctx) -> CheckResult:
         if exists and wc and only_guess and ((wc_a and set(h["a"]) == wc_a) or
                                              (wc_cname and h["cname_chain"] and h["cname_chain"][-1] == wc_cname)):
             continue  # answered by the wildcard: not a real name
-        if exists or not only_guess or h["cname_chain"]:
+        trusted = set(h["sources"]) & {"zone transfer", "NSEC walk", "SRV", "SRV target", "records"}
+        if exists or h["cname_chain"] or h["failed"] or trusted:
             hosts.append(h)
+        elif not only_guess:
+            gone += 1  # seen in certificates or passive data, no longer in DNS
     ctx.facts["hostnames"] = hosts
     live = [h for h in hosts if h["a"] or h["aaaa"]]
     c.data["hosts"] = hosts
@@ -249,6 +276,8 @@ async def run(ctx: Ctx) -> CheckResult:
         c.warn("lookup_failures", f"{len(failing)} hostname(s) fail to resolve (SERVFAIL/timeout): "
                f"{', '.join(failing[:8])}" + (" …" if len(failing) > 8 else ""),
                "Usually a broken delegation of a subdomain, or nameservers that no longer serve it.")
+    c.data["no_longer_exist"] = gone
     c.ok("discovered", f"{len(hosts)} hostnames found ({len(live)} resolve): "
-         + ", ".join(f"{k} {v}" for k, v in sorted(by_src.items(), key=lambda x: -x[1])))
+         + ", ".join(f"{k} {v}" for k, v in sorted(by_src.items(), key=lambda x: -x[1]))
+         + (f"; {gone} more from certificates or passive data no longer exist" if gone else ""))
     return c

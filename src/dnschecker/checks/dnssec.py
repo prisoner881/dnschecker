@@ -107,8 +107,11 @@ def _dn(name: str):
 class SigCheck:
     """Validation of one RRset's signatures against a DNSKEY set."""
 
-    def __init__(self, rrset, sigs, keys_rrset, zone: str, now: float):
+    def __init__(self, rrset, sigs, keys_rrset, zone: str, now: float, authoritative: bool = False):
         self.rrset, self.sigs, self.keys, self.zone, self.now = rrset, sigs, keys_rrset, zone, now
+        # TTLs from a recursive resolver are decremented or clamped, so the
+        # TTL-against-original-TTL test only means something on authoritative data.
+        self.authoritative = authoritative
         self.valid: list = []  # RRSIGs that validate and are within their window
         self.problems: list[tuple[str, str, str]] = []  # (severity, id, message)
         self.algs_valid: set[int] = set()
@@ -160,7 +163,7 @@ class SigCheck:
             if remaining < self.rrset.ttl:
                 self.problems.append(("warn", "rrsig_expires_before_ttl", f"{label}: signature expires in "
                                       f"{_ago(remaining)}, sooner than the record's TTL ({self.rrset.ttl}s)"))
-            if self.rrset.ttl > sig.original_ttl:
+            if self.authoritative and self.rrset.ttl > sig.original_ttl:
                 self.problems.append(("warn", "ttl_over_original", f"{label}: TTL {self.rrset.ttl}s exceeds the "
                                       f"signature's original TTL {sig.original_ttl}s"))
         if not self.valid and self.unknown:
@@ -632,7 +635,7 @@ async def _per_server(ctx: Ctx, c: CheckResult, zone: str, st: ZoneState, now: f
                 continue
             if t == "DNSKEY":
                 row["dnskey_tags"] = sorted(dns.dnssec.key_id(k) for k in rr)
-            sc = SigCheck(rr, sig, st.trusted_keys, zone, now).run()
+            sc = SigCheck(rr, sig, st.trusted_keys, zone, now, authoritative=True).run()
             problems += sc.problems
             row[t] = "valid" if sc.ok else "invalid"
         row["problems"] = [p[2] for p in problems]
@@ -645,6 +648,8 @@ async def _per_server(ctx: Ctx, c: CheckResult, zone: str, st: ZoneState, now: f
             if sev == "fail":
                 c.fail("server_" + fid, f"{row['host']} ({row['ip']}): {msg}",
                        "Resolvers that reach this server get answers that fail validation.")
+            elif fid == "ttl_over_original":
+                c.warn("server_" + fid, f"{row['host']} ({row['ip']}): {msg}")
     tagsets = {tuple(r.get("dnskey_tags") or ()) for r, _ in results if r.get("dnskey_tags")}
     if len(tagsets) > 1:
         c.warn("dnskey_inconsistent", "The authoritative servers serve different DNSKEY sets",

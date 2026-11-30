@@ -127,7 +127,7 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. Findings of
 | `dnssec.rrsig_missing`, `rrsig_invalid`, `rrsig_expired`, `rrsig_not_yet_valid`, `rrsig_signer` | FAIL | Signature missing, invalid, expired, not yet valid, or by the wrong signer. |
 | `dnssec.rrsig_unknown_key` | INFO (FAIL when no other signature validates) | Signature by an unpublished key. |
 | `dnssec.rrsig_unsupported` | INFO | Algorithm this tool can't validate. |
-| `dnssec.rrsig_expires_before_ttl`, `ttl_over_original` | WARN | Signature lifetime or TTL problems. |
+| `dnssec.rrsig_expires_before_ttl` | WARN | A signature expires before the record's TTL runs out. |
 | `dnssec.algorithm_not_covering` | WARN | Records not signed with every algorithm in the key set. |
 | `dnssec.algorithm_forbidden` | FAIL | RSAMD5, DSA or ECC-GOST. |
 | `dnssec.algorithm_deprecated` | WARN | SHA-1 based or not-recommended algorithm. |
@@ -144,6 +144,7 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. Findings of
 | `dnssec.cds_delete`, `cds_differs`, `cds_bootstrap` | INFO | CDS/CDNSKEY state. |
 | `dnssec.cds_no_key` | WARN | CDS points to no published key. |
 | `dnssec.server_rrsig_*`, `server_no_data` | FAIL | One server's signatures are missing or invalid. |
+| `dnssec.server_ttl_over_original` | WARN | A server hands out a TTL above its signature's original TTL. |
 | `dnssec.dnskey_inconsistent` | WARN | Servers serve different key sets. |
 | `dnssec.no_source`, `ds_lookup` | ERROR | No DNSSEC data available; DS lookup failed. |
 

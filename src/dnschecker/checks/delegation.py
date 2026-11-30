@@ -147,9 +147,16 @@ async def run(ctx: Ctx) -> CheckResult:
         if g and actual and not g <= actual:
             wrong = sorted(g - actual)
             sev = c.fail if in_zone else c.warn
-            sev("bad_glue", f"Glue for {h} at the parent ({', '.join(wrong)}) differs from its address in DNS "
-                f"({', '.join(sorted(actual))})",
-                "Resolvers use the glue; queries go to an old or wrong address.")
+            fam = {":" in ip for ip in actual}
+            if all((":" in ip) not in fam for ip in wrong):
+                kind = "IPv6" if ":" in wrong[0] else "IPv4"
+                rr = "AAAA" if kind == "IPv6" else "A"
+                sev("bad_glue", f"Glue for {h} at the parent includes {kind} address {', '.join(wrong)}, but {h} "
+                    f"publishes no {rr} record", "Resolvers use the glue: an address the server no longer has, "
+                    "or a record missing from its zone.")
+            else:
+                sev("bad_glue", f"Glue for {h} at the parent ({', '.join(wrong)}) differs from its address in DNS "
+                    f"({', '.join(sorted(actual))})", "Resolvers use the glue; queries go to an old or wrong address.")
         if in_zone and g and actual and any(":" in ip for ip in actual) and not any(":" in ip for ip in g):
             c.info("no_ipv6_glue", f"{h} has an IPv6 address but no IPv6 glue at the parent")
 

@@ -7,6 +7,38 @@ number (0.1.1, …). New checks and features bump the middle number (0.2.0,
 …). From 1.0.0, changes that break the CSV or JSON layout or rename finding
 identifiers bump the first number.
 
+## 0.1.2 — 2026-11-30
+
+Fixes from the second 100-domain validation run, on 0.1.1.
+
+### Fixed
+- **Resolvers that truncate large answers were reported as returning
+  different data.** Three resolvers returned only part of the TXT set on
+  most domains. An answer holding only some of the records, and nothing else,
+  is now recorded in the JSON (`partial_answers`) and no longer counts as a
+  difference.
+- **"TTL exceeds the signature's original TTL" was tested on TTLs from the
+  recursive resolver**, which decrements and clamps them. The test now runs
+  only on answers straight from the authoritative servers
+  (`dnssec.server_ttl_over_original`).
+- **Certificate Transparency mostly failed.** One service rate-limited most
+  domains once its results were read page by page, and the other's web front
+  end answered with errors. Without an API key, one page is now read per
+  domain; `DNSCHECKER_CERTSPOTTER_KEY` enables up to 10 pages, and a rate
+  limit is reported as such. crt.sh is tried three times with backoff.
+- **Glue with an address family the nameserver doesn't publish** (IPv6 glue
+  for a host with no AAAA record) now says exactly that.
+
+### Added
+- **A passive hostname source**: a free subdomain-aggregation service
+  (`--no-passive-sources` turns it off), so discovery doesn't depend on the
+  CT services being up.
+
+### Changed
+- Hostnames from certificates or passive data that no longer exist in DNS are
+  counted ("no longer exist") but not listed, unless they still have a CNAME
+  or their lookups fail.
+
 ## 0.1.1 — 2026-11-30
 
 Fixes from the first 100-domain validation run (five companies per NAICS

@@ -93,7 +93,7 @@ def settings(u: Universe, anchors: str, **kw) -> Settings:
     s.dns_port = u.port
     s.root_servers = [ROOT_IP]
     s.trust_anchors = anchors
-    s.rdap = s.whois = s.ct = False
+    s.rdap = s.whois = s.ct = s.passive_sources = False
     s.http_fingerprints = False
     s.propagation = False
     s.dns_timeout = 2.0

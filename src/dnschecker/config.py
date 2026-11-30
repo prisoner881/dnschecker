@@ -44,6 +44,8 @@ class Settings:
     rdap: bool = True
     whois: bool = True
     ct: bool = True  # Certificate Transparency search for hostnames
+    certspotter_key: str = ""  # optional API key: more Certificate Transparency results per hour
+    passive_sources: bool = True  # free subdomain-aggregation service
     wordlist: bool = True  # try common hostnames
     wordlist_file: str = ""  # extra names, one per line
     nsec_walk: bool = True  # enumerate NSEC-signed zones (proves enumerability)
@@ -77,6 +79,8 @@ class Settings:
         s.rdap = _env_bool("DNSCHECKER_RDAP", s.rdap)
         s.whois = _env_bool("DNSCHECKER_WHOIS", s.whois)
         s.ct = _env_bool("DNSCHECKER_CT", s.ct)
+        s.certspotter_key = os.environ.get("DNSCHECKER_CERTSPOTTER_KEY", "").strip()
+        s.passive_sources = _env_bool("DNSCHECKER_PASSIVE_SOURCES", s.passive_sources)
         s.wordlist = _env_bool("DNSCHECKER_WORDLIST", s.wordlist)
         s.wordlist_file = os.environ.get("DNSCHECKER_WORDLIST_FILE", "").strip()
         s.max_hostnames = _env_int("DNSCHECKER_MAX_HOSTNAMES", s.max_hostnames)
