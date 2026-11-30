@@ -11,7 +11,7 @@ import re
 from ..context import Ctx
 from ..dns import is_ip
 from ..domains import in_domain, is_hostname, org_domain
-from ..lookups import registration_state
+from ..lookups import RESERVED_TLDS, registration_state
 from ..models import CheckResult
 from .records import bad_address
 
@@ -46,6 +46,11 @@ async def run(ctx: Ctx) -> CheckResult:
     c.data["mx_ips"] = {}
     for h, (ips, answers) in zip(real, resolved):
         c.data["mx_ips"][h] = ips
+        if h.rsplit(".", 1)[-1] in RESERVED_TLDS:
+            c.warn("mx_reserved", f"MX {h} is a special-use name that never resolves (often a leftover "
+                   "domain-verification record)", "Senders try it and fail before moving on to the next MX; "
+                   "remove it once verification is done.")
+            continue
         if is_ip(h):
             c.fail("mx_ip_literal", f"MX {h} is an IP address; MX records must name a host")
             continue
@@ -68,8 +73,9 @@ async def run(ctx: Ctx) -> CheckResult:
     if no_ptr:
         c.info("mx_no_ptr", f"{len(no_ptr)} MX address(es) have no reverse DNS (PTR)",
                "Matters mostly for servers that also send mail; receivers distrust senders without PTR.")
-    outside = sorted({org_domain(h) for h in real if not in_domain(h, ctx.facts.get("zone", d))})
-    states = await asyncio.gather(*(registration_state(ctx.run, o) for o in outside))
+    outside = sorted({org_domain(h) for h in real if not in_domain(h, ctx.facts.get("zone", d))
+                      and h.rsplit(".", 1)[-1] not in RESERVED_TLDS})
+    states = await asyncio.gather(*(registration_state(ctx.run, o, owner=d) for o in outside))
     for o, (state, how) in zip(outside, states):
         if state in ("unregistered", "probably_unregistered"):
             c.fail("mx_domain_unregistered", f"MX host domain {o} is not registered",

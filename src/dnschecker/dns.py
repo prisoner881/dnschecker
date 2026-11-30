@@ -219,6 +219,8 @@ class DNS:
                  dnssec_backend: DnsBackend | None = None):
         self.backend = backend
         self.dnssec_backend = dnssec_backend or backend  # replaced when the resolver strips DNSSEC
+        self.dnssec_fallback: DnsBackend | None = None  # DoH, consulted when an answer lacks signatures
+        self.dnssec_note = ""
         self.timeout = timeout
         self.port = port
         self._sem = asyncio.Semaphore(concurrency)
@@ -288,6 +290,22 @@ class DNS:
         return ans
 
     async def _raw(self, name: str, rdtype: str):
+        msg = await self._raw_from(self.dnssec_backend, name, rdtype)
+        # A caching stub resolver can hand over records without the
+        # signatures it holds them with. When an answer carries no RRSIG,
+        # ask the DNS-over-HTTPS service too; if that one has signatures,
+        # the local resolver can't be trusted for DNSSEC data at all.
+        fb = self.dnssec_fallback
+        if msg is not None and fb is not None and self.dnssec_backend is not fb and unsigned_response(msg):
+            alt = await self._raw_from(fb, name, rdtype)
+            if alt is not None and not unsigned_response(alt):
+                self.dnssec_backend = fb
+                self.dnssec_note = (f"The local resolver returned DNSSEC records without their signatures "
+                                    f"({name or '.'} {rdtype}); DNSSEC data was fetched over DNS-over-HTTPS instead.")
+                return alt
+        return msg
+
+    async def _raw_from(self, backend: DnsBackend, name: str, rdtype: str):
         import dns.rcode
 
         for d in (0.0,) + tuple(self.retry_delays):
@@ -296,7 +314,7 @@ class DNS:
             async with self._sem:
                 self.queries += 1
                 try:
-                    msg = await self.dnssec_backend.exchange(self._make_query(name, rdtype, True), self.timeout)
+                    msg = await backend.exchange(self._make_query(name, rdtype, True), self.timeout)
                     if msg.rcode() in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
                         return msg
                 except Exception as e:  # noqa: BLE001
@@ -357,6 +375,16 @@ class DNS:
         if not rd:
             q.flags &= ~dns.flags.RD
         return await self.send(server, q, tcp=tcp, timeout=timeout)
+
+
+def unsigned_response(msg) -> bool:
+    """No RRSIG anywhere in an answer that has data or an SOA to sign."""
+    import dns.rdatatype
+
+    sections = list(msg.answer) + list(msg.authority)
+    if any(x.rdtype == dns.rdatatype.RRSIG for x in sections):
+        return False
+    return bool(msg.answer) or any(x.rdtype == dns.rdatatype.SOA for x in msg.authority)
 
 
 def is_ip(s: str) -> bool:

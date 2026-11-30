@@ -48,7 +48,7 @@ class Settings:
     wordlist_file: str = ""  # extra names, one per line
     nsec_walk: bool = True  # enumerate NSEC-signed zones (proves enumerability)
     max_walk: int = 500  # NSEC records followed at most
-    max_hostnames: int = 400  # hostnames analysed per domain
+    max_hostnames: int = 1000  # hostnames analysed per domain
     http_fingerprints: bool = True  # fetch takeover-prone hosts over HTTP(S)
     propagation: bool = True
     propagation_resolvers: list[str] = field(default_factory=list)  # empty = built-in list

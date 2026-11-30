@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.0`. `dnschecker --version` prints that line too.
+Current version: **0.1.1** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.1`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -92,7 +92,7 @@ The tool validates DNSSEC itself instead of trusting a resolver's verdict.
 6. **Grading.** Algorithms that must not be used (RSAMD5, DSA, ECC-GOST) fail; SHA-1 based algorithms warn. RSA keys under 1024 bits fail, under 2048 warn. SHA-1-only and GOST DS digests warn. Also reported: revoked keys, oversized key sets, stale DS records left over from a rollover, and CDS/CDNSKEY records (delete requests, pending rollovers, CDS pointing at no key, bootstrapping a zone the parent doesn't anchor yet).
 7. **Per server.** With direct queries, every authoritative server address is asked for its signed DNSKEY and SOA. Invalid or missing signatures are reported per server, and differing key sets between servers are flagged.
 
-DNSSEC data comes from the recursive resolver with the DO and CD bits set. If the resolver strips DNSSEC records, the tool switches to DNS-over-HTTPS for that data and says so.
+DNSSEC data comes from the recursive resolver with the DO and CD bits set. Every answer that comes back without signatures is asked again over DNS-over-HTTPS. If that copy is signed, the local resolver is dropping signatures (caching stub resolvers do this), and the rest of the run takes DNSSEC data from DNS-over-HTTPS. The report says so.
 
 ### Hostname discovery
 
@@ -105,7 +105,7 @@ DNS offers no way to list a zone's names, so the tool collects them from every s
 * **The zone's own records**: nameserver, MX, SOA primary and SRV targets inside the domain.
 * **Common names**: about 270 (`--no-wordlist` to turn off, `--wordlist FILE` to add your own). When the zone has a wildcard, guessed names that only resolve through it are dropped.
 
-Up to 400 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it.
+Up to 1000 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it.
 
 ### Takeover detection
 
@@ -114,7 +114,10 @@ For every discovered hostname, plus the domain itself, `www` and the wildcard (i
 * **A CNAME chain that ends in a name that doesn't exist.**
   * If the target's registrable domain is not registered, anyone can register it and take over the name: FAIL. When RDAP confirms the domain is unregistered, the finding says so; otherwise it says the domain doesn't exist in DNS.
   * If the target belongs to a hosting service where the resource can be claimed again: FAIL, or WARN for services where that is only possible in some configurations.
-  * Otherwise it is a dangling alias: WARN. It is INFO for service-label names such as `_acme-challenge`, which usually point at a provider's validation names.
+  * If the target can't be registered by anyone (a special-use name such as `.invalid`, a top-level domain that doesn't exist in public DNS, or the organization's own brand top-level domain): INFO. It isn't a takeover risk, but it exposes internal naming.
+  * Otherwise it is a stale alias whose target nobody else can create, as far as can be told: INFO.
+
+  Findings of one kind are grouped into a single finding that gives the count and the first names; the JSON lists every name.
 * **A CNAME to a takeover-prone service whose target still resolves.** The host is fetched over HTTPS and HTTP, and the body is compared with the service's "unclaimed resource" page. `--no-http` or `--passive` turns this off.
 * **A subdomain that fails to resolve** is traced to its delegation. If all of the delegated nameservers refuse it, the delegation is broken. When those servers belong to a DNS hosting provider where anyone can create a zone, it can be claimed (FAIL).
 * **SPF `include:` and `redirect=` domains** that aren't registered.
@@ -125,9 +128,9 @@ The service fingerprints come from public community research on takeover-prone s
 
 The tool queries about 20 public resolvers on several continents (`src/dnschecker/data/resolvers.py`; `--propagation-resolver IP` replaces the list). Each resolver is health-checked once per run. Whether it validates DNSSEC is measured with a deliberately broken test domain, not assumed. For the domain's NS, SOA, A, AAAA, MX and TXT records it reports:
 
-* every resolver failing (FAIL), or only validating resolvers failing while non-validating ones answer (a DNSSEC failure, FAIL);
+* every resolver failing (FAIL), or most validating resolvers failing for a signed zone while non-validating ones answer (a DNSSEC failure, FAIL);
 * resolvers answering NXDOMAIN for a domain that exists (FAIL);
-* NS, MX or TXT sets that differ from the authoritative servers' (WARN: stale caches or servers still serving old data);
+* resolvers failing some lookups, or returning NS, MX or TXT sets that differ from the authoritative servers' (WARN when a third or more of them do; INFO, naming them, when only a few do, since that is usually the resolvers' own problem or geographic blocking by the domain's DNS);
 * address records that vary between resolvers (INFO: expected with geographic DNS);
 * SOA serials behind the current one (INFO, normal for one TTL after a change);
 * threat-blocking resolvers that refuse the domain while the same operator's unfiltered service resolves it (FAIL: the domain is on a threat-intelligence list).

@@ -110,16 +110,24 @@ async def run(ctx: Ctx) -> CheckResult:
     by_ip = {ip: o for ip, o in zip(v4 + v6, origins) if o}
     c.data["asns"] = {ip: f"AS{o['asn']} {o['name']}".strip() for ip, o in by_ip.items()}
     asns = {o["asn"] for o in by_ip.values()}
+    self_hosted = all(org_domain(h) == org_domain(zone) for h in hosts)
     if by_ip and len(asns) == 1 and len(hosts) > 1:
         o = next(iter(by_ip.values()))
-        c.warn("single_asn", f"All nameservers are in one autonomous system (AS{o['asn']} {o['name']})".strip(),
-               "A routing incident or outage of that network takes the zone offline. Large anycast networks "
-               "reduce the risk but do not remove it; a secondary provider on another network does.")
+        asn = f"AS{o['asn']} {o['name']}".strip()
+        if self_hosted:
+            c.warn("single_asn", f"All nameservers are in one autonomous system ({asn})",
+                   "A routing incident or outage of that network takes the zone offline; a secondary DNS "
+                   "provider on another network removes the single point of failure.")
+        else:
+            c.info("single_asn", f"All nameservers are in one autonomous system ({asn}), that of the DNS provider",
+                   "Normal for a single anycast DNS provider. A secondary provider on another network protects "
+                   "against that provider's outages.")
     elif len(asns) > 1:
         c.ok("asn_diverse", f"Nameservers are spread over {len(asns)} autonomous systems")
     providers = sorted({dns_provider(h) for h in hosts})
     c.data["providers"] = providers
-    if len(providers) == 1 and not all(in_domain(h, zone) for h in hosts):
+    if len(providers) == 1 and not all(in_domain(h, zone) for h in hosts) and not (
+            by_ip and len(asns) == 1 and not self_hosted):
         c.info("single_provider", f"All nameservers belong to one DNS provider ({providers[0]})",
                "Common, but an outage or account compromise at that provider affects the whole zone.")
 

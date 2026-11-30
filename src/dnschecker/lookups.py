@@ -33,13 +33,33 @@ async def _raw_soa(ctx: Ctx, name: str) -> bool:
     return msg is not None and any(x.rdtype == dns.rdatatype.SOA and norm_name(x.name) == name for x in msg.answer)
 
 
-async def registration_state(run: RunState, name: str) -> tuple[str, str]:
+# Special-use names (RFC 6761, RFC 6762, RFC 9476): nobody can register them.
+RESERVED_TLDS = {"invalid", "test", "example", "localhost", "local", "alt", "onion", "home", "corp", "lan",
+                 "internal", "localdomain", "intranet", "private"}
+
+
+async def registration_state(run: RunState, name: str, owner: str = "") -> tuple[str, str]:
     """Is the registrable domain of ``name`` registered?
 
     Returns (state, how): state is "registered", "unregistered",
-    "probably_unregistered" (NXDOMAIN at the registry, RDAP unavailable) or
-    "unknown" (lookups failed)."""
+    "probably_unregistered" (NXDOMAIN at the registry, RDAP unavailable),
+    "reserved" (a special-use name), "internal" (a TLD that doesn't exist, so
+    the name can't be registered by anyone), "own_tld" (the organization's
+    own brand TLD, given ``owner``) or "unknown" (lookups failed)."""
+    tld = name.rstrip(".").rsplit(".", 1)[-1].lower()
+    if tld in RESERVED_TLDS:
+        return "reserved", f".{tld} is a special-use name that cannot be registered"
+    if owner and tld == org_domain(owner).split(".")[0]:
+        return "own_tld", f".{tld} is the organization's own top-level domain"
+    key = "tld:" + tld
+    if key not in run.registered:
+        t = await run.dns.query(tld, "NS")
+        run.registered[key] = "missing" if t.nxdomain else "exists"
+    if run.registered[key] == "missing":
+        return "internal", f".{tld} is not a top-level domain in the public DNS, so nobody can register the name"
     reg = org_domain(name)
+    if reg == name.rstrip(".").lower() and name.count(".") > 1:
+        reg = ".".join(name.rstrip(".").split(".")[-2:])  # TLD missing from the bundled suffix list
     if reg in run.registered:
         return run.registered[reg]
     ns = await run.dns.query(reg, "NS")
@@ -88,6 +108,6 @@ async def as_name(run: RunState, asn: str) -> str:
     if ans.ok:
         parts = [p.strip() for p in ans.records[0].split("|")]
         if len(parts) >= 5:
-            name = parts[4]
+            name = parts[4].strip()
     run.asn_names[asn] = name
     return name

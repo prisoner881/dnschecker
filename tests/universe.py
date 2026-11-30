@@ -97,6 +97,7 @@ def settings(u: Universe, anchors: str, **kw) -> Settings:
     s.http_fingerprints = False
     s.propagation = False
     s.dns_timeout = 2.0
+    s.doh_url = ""  # never fall back to the real DNS-over-HTTPS service
     for k, v in kw.items():
         setattr(s, k, v)
     return s

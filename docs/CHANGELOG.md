@@ -7,6 +7,54 @@ number (0.1.1, …). New checks and features bump the middle number (0.2.0,
 …). From 1.0.0, changes that break the CSV or JSON layout or rename finding
 identifiers bump the first number.
 
+## 0.1.1 — 2026-11-30
+
+Fixes from the first 100-domain validation run (five companies per NAICS
+sector).
+
+### Fixed
+- **34 domains were reported DNSSEC-bogus** ("com DS has no signature"). The
+  local resolver (a caching stub resolver) returned some records without
+  their signatures, and only the root key set was tested at startup. Every
+  unsigned answer is now asked again over DNS-over-HTTPS. When that copy is
+  signed, the rest of the run takes DNSSEC data from DNS-over-HTTPS, and the
+  report says so.
+- **One flaky resolver could make a DNSSEC failure** (`propagation.
+  validation_failure`), even for unsigned zones. It now needs a signed zone
+  and most validating resolvers failing.
+- **Propagation warned on 90 of 100 domains.** Failures and differing NS, MX
+  or TXT sets at only a few resolvers are now INFO and name the resolvers. The
+  JSON records what each resolver returned differently.
+- **CNAME targets that nobody can register were reported as takeovers.**
+  Affected: names in a top-level domain that doesn't exist publicly, the
+  organization's own brand top-level domain, and special-use names
+  (`.invalid`). They are now
+  `takeover.internal_target` (INFO). A top-level domain missing from the
+  bundled public suffix list no longer makes the whole name count as the
+  registrable domain.
+- **An MX pointing at a `.invalid` verification name gave two FAILs.** It is
+  now one WARN, `mail.mx_reserved`.
+- **Opaque version.bind answers counted as version disclosure** (DNS
+  providers' numeric build identifiers and date-style release tags).
+  `servers.version_disclosed` now needs a software name or a
+  BIND-style version; other answers are `servers.version_answered` (INFO).
+- The summary table no longer drops columns at 80 characters.
+
+### Changed
+- **Takeover findings are grouped:** one finding per kind of risk and
+  service, with a count and the first names (one domain had 127 separate
+  findings). The JSON keeps every name.
+- **Stale CNAMEs whose targets nobody else can create** (for example retired
+  provider names) are INFO instead of WARN, as is a dangling CNAME on a
+  service-label name anywhere in the name.
+- `nameservers.single_asn` is INFO when the nameservers belong to a DNS
+  provider (normal for anycast providers), and WARN only for self-hosted
+  nameservers. The separate single-provider note is not repeated then.
+- The second Certificate Transparency service is now read page by page (up
+  to 10 pages); one domain went from 170 to 398 names found. When one CT
+  source fails, `hostnames.ct_partial` says so.
+- `--max-hostnames` defaults to 1000 (was 400).
+
 ## 0.1.0 — 2026-11-29
 
 First release.

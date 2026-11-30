@@ -202,7 +202,7 @@ class Universe:
                 self._cover(r, zone, qn)
             return r
         cname = node.get_rdataset(dns.rdataclass.IN, dns.rdatatype.CNAME)
-        if cname and qt != dns.rdatatype.CNAME:
+        if cname and qt not in (dns.rdatatype.CNAME, dns.rdatatype.NSEC, dns.rdatatype.RRSIG):
             r.answer.append(dns.rrset.from_rdata_list(qn, cname.ttl, list(cname)))
             if do:
                 self._add(r.answer, zone, qn, dns.rdatatype.CNAME, only_sigs=True)

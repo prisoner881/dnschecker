@@ -1,6 +1,6 @@
 # Finding reference
 
-Every finding has a stable identifier, `<check>.<id>`, and a status. This page lists them by check. Where a finding can carry more than one status, the condition is given. `ERROR` findings mean a lookup failed and say nothing about the domain; the internal-error finding `<check>.internal` can appear on any check.
+Every finding has a stable identifier, `<check>.<id>`, and a status. Findings of one kind can be grouped: one finding then covers several names and gives the count. This page lists them by check. Where a finding can carry more than one status, the condition is given. `ERROR` findings mean a lookup failed and say nothing about the domain; the internal-error finding `<check>.internal` can appear on any check.
 
 ## domain
 
@@ -55,7 +55,7 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. This page l
 | `nameservers.no_ipv6` / `ipv6_single` | WARN | No nameserver / only one with IPv6. |
 | `nameservers.same_subnet` / `shared_address` | WARN | All in one /24 / all on one address. |
 | `nameservers.same_subnet6` | INFO | All IPv6 addresses in one /48. |
-| `nameservers.single_asn` | WARN | All in one autonomous system. |
+| `nameservers.single_asn` | WARN (self-hosted nameservers) / INFO (a DNS provider's) | All in one autonomous system. |
 | `nameservers.single_provider` | INFO | All at one DNS provider. |
 | `nameservers.ns_domain_unregistered` | FAIL | A nameserver's domain is not registered (zone hijack). |
 | `nameservers.zone` | INFO | The domain is part of a larger zone. |
@@ -80,7 +80,8 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. This page l
 | `servers.any_full` | INFO | Full ANY answers over 1232 bytes. |
 | `servers.open_recursion` | FAIL | Open recursive resolver. |
 | `servers.zone_transfer` | FAIL | AXFR open to anyone. |
-| `servers.version_disclosed` | WARN | Software version disclosed. |
+| `servers.version_disclosed` | WARN | Software or its version disclosed (version.bind). |
+| `servers.version_answered` | INFO | version.bind answered with an opaque string. |
 | `servers.identity_disclosed` | INFO | Server identity answered. |
 | `servers.no_cookies` | INFO | No server supports DNS cookies. |
 | `servers.direct_skipped`, `ipv6_skipped` | INFO | Tests not run from this host. |
@@ -181,6 +182,7 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. This page l
 | `mail.null_mx_mixed`, `mx_ip_literal`, `mx_bad_name`, `mx_no_address`, `mx_private_ip` | FAIL | MX record problems. |
 | `mail.mx_domain_unregistered` | FAIL | An MX host's domain is not registered. |
 | `mail.mx_cname` | WARN | MX host is an alias. |
+| `mail.mx_reserved` | WARN | MX names a special-use host such as `.invalid` (a leftover verification record). |
 | `mail.no_mx`, `mx_no_ptr` | INFO | No MX; MX addresses without reverse DNS. |
 | `mail.spf_multiple`, `spf_pass_all` | FAIL | Several SPF records; `+all`. |
 | `mail.spf_missing`, `spf_neutral` | WARN | No SPF; no `-all`/`~all`. |
@@ -196,17 +198,18 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. This page l
 | `hostnames.private_addresses` | WARN | Public names resolving to private or reserved addresses. |
 | `hostnames.internal_srv` | WARN | Directory-service SRV records in public DNS. |
 | `hostnames.lookup_failures` | WARN | Names whose lookups fail. |
-| `hostnames.nsec_enumerated`, `sinkholed`, `truncated`, `ct_unavailable` | INFO | Informational. |
+| `hostnames.nsec_enumerated`, `sinkholed`, `truncated`, `ct_unavailable`, `ct_partial` | INFO | Informational. |
 
 ## takeover
 
 | Identifier | Status | Meaning |
 |---|---|---|
 | `takeover.none` | PASS | No dangling records. |
-| `takeover.unregistered_target` | FAIL | CNAME target's domain is not registered. |
-| `takeover.claimable` | FAIL / WARN (edge-case services) | Dangling CNAME to a service where the name can be claimed. |
-| `takeover.unclaimed` | FAIL / WARN (edge-case services) | The service answers that the resource is unclaimed. |
-| `takeover.dangling_cname` | WARN (INFO for service-label names) | CNAME to a name that doesn't exist. |
+| `takeover.unregistered_target` | FAIL | CNAME targets whose domain is not registered. |
+| `takeover.claimable` | FAIL / WARN (edge-case services) | Dangling CNAMEs to a service where the names can be claimed. |
+| `takeover.unclaimed` | FAIL / WARN (edge-case services) | The service answers that the resources are unclaimed. |
+| `takeover.internal_target` | INFO | CNAMEs to names nobody can register (special-use, non-public or own brand TLD). |
+| `takeover.dangling_cname` | INFO | Stale CNAMEs to names that don't exist and that nobody else can create. |
 | `takeover.claimable_delegation` | FAIL | Subdomain delegated to a DNS provider that doesn't serve it. |
 | `takeover.lame_subdelegation` | WARN | Broken subdomain delegation. |
 | `takeover.ns_unregistered` | FAIL | Subdomain delegated to a nameserver whose domain is unregistered. |
@@ -218,10 +221,10 @@ Every finding has a stable identifier, `<check>.<id>`, and a status. This page l
 |---|---|---|
 | `propagation.consistent` | PASS | Resolvers agree with the authoritative servers. |
 | `propagation.all_fail` | FAIL | Every resolver fails. |
-| `propagation.validation_failure` | FAIL | Only validating resolvers fail (DNSSEC broken). |
-| `propagation.some_fail` | WARN | Some resolvers fail some lookups. |
+| `propagation.validation_failure` | FAIL | Most validating resolvers fail for a signed zone while non-validating ones answer (DNSSEC broken). |
+| `propagation.some_fail` | WARN (a third or more) / INFO (a few) | Resolvers fail some lookups. |
 | `propagation.nxdomain` | FAIL | Resolvers answer NXDOMAIN for an existing domain. |
-| `propagation.ns_differs`, `mx_differs`, `txt_differs` | WARN | Records differ from the authoritative data. |
+| `propagation.ns_differs`, `mx_differs`, `txt_differs` | WARN (a third or more) / INFO (a few) | Records differ from the authoritative data; the message names the resolvers. |
 | `propagation.a_varies`, `aaaa_varies` | INFO | Address records vary (geographic DNS). |
 | `propagation.serial_behind` | INFO | Older SOA serials cached. |
 | `propagation.blocked` | FAIL | Threat-blocking resolvers refuse the domain. |

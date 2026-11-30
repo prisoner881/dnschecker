@@ -31,6 +31,9 @@ SRV_NAMES = [
 INTERNAL_SRV = {"_ldap._tcp.dc._msdcs", "_kerberos._tcp.dc._msdcs", "_gc._tcp", "_vlmcs._tcp"}
 
 
+CT_PAGES = 10
+
+
 def wordlist(extra_file: str = "") -> list[str]:
     text = resources.files("dnschecker.data").joinpath("subdomains.txt").read_text(encoding="utf-8")
     words = [w.strip().lower() for w in text.splitlines() if w.strip() and not w.startswith("#")]
@@ -64,18 +67,27 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
         errors.append(f"crt.sh: {last}")
 
     async def certspotter():
-        try:
-            r = await ctx.http.client.get("https://api.certspotter.com/v1/issuances",
-                                          params={"domain": domain, "include_subdomains": "true",
-                                                  "expand": "dns_names"}, timeout=40)
-            if r.status_code == 200:
-                for row in r.json():
-                    for n in row.get("dns_names") or []:
-                        names.add(str(n).strip().lower())
-            else:
-                errors.append(f"certspotter: HTTP {r.status_code}")
-        except Exception as e:  # noqa: BLE001
-            errors.append(f"certspotter: {type(e).__name__}")
+        after = None
+        for _ in range(CT_PAGES):  # results come in pages; follow them
+            params = {"domain": domain, "include_subdomains": "true", "expand": "dns_names"}
+            if after:
+                params["after"] = after
+            try:
+                r = await ctx.http.client.get("https://api.certspotter.com/v1/issuances", params=params, timeout=40)
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"certspotter: {type(e).__name__}")
+                return
+            if r.status_code != 200:
+                if not after:
+                    errors.append(f"certspotter: HTTP {r.status_code}")
+                return  # a later page refused (rate limit): keep what we have
+            rows = r.json()
+            for row in rows:
+                for n in row.get("dns_names") or []:
+                    names.add(str(n).strip().lower())
+            if not rows or not rows[-1].get("id"):
+                return
+            after = rows[-1]["id"]
 
     await asyncio.gather(crtsh(), certspotter())
     return names, errors
@@ -171,6 +183,10 @@ async def run(ctx: Ctx) -> CheckResult:
         if errors and not names:
             c.info("ct_unavailable", f"Certificate Transparency search failed ({'; '.join(errors)}); hostnames from "
                    "certificates are missing")
+        elif errors:
+            c.info("ct_partial", f"One Certificate Transparency source failed ({'; '.join(errors)}); hostnames "
+                   "found only in certificates may be missing")
+        c.data["ct_errors"] = errors
         c.data["ct_wildcards"] = sorted({n for n in names if n.startswith("*.")})[:50]
 
     # Common names.

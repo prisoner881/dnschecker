@@ -116,18 +116,27 @@ async def run(ctx: Ctx) -> CheckResult:
     fails = {ip: [t for t, a in views[ip].items() if a is None or a.rcode in ("SERVFAIL", "REFUSED")]
              for ip in plain}
     failing = [ip for ip, ts in fails.items() if ts]
+    validators = [ip for ip in plain if plain[ip][1]]
     val_fail = [ip for ip in failing if plain[ip][1]]
     nonval_ok = [ip for ip in plain if plain[ip][1] is False and not fails[ip]]
+    few = max(2, len(plain) // 3)  # fewer failing resolvers than this is a resolver-side problem
+    c.data["failing"] = {plain[ip][0].operator: fails[ip] for ip in failing}
     if failing and len(failing) == len(plain):
         c.fail("all_fail", f"All {len(plain)} public resolvers fail to resolve {d} (SERVFAIL or no answer)")
-    elif val_fail and nonval_ok and set(failing) <= set(val_fail):
-        c.fail("validation_failure", f"{len(val_fail)} DNSSEC-validating resolvers fail for {d} while "
-               f"non-validating ones succeed: the zone's DNSSEC is broken for "
-               f"{', '.join(plain[ip][0].operator for ip in val_fail[:6])}",
+    elif (ctx.report.signed and len(val_fail) >= 2 and len(val_fail) * 2 > len(validators) and nonval_ok
+          and set(failing) <= set(val_fail)):
+        c.fail("validation_failure", f"{len(val_fail)} of {len(validators)} DNSSEC-validating resolvers fail for "
+               f"{d} while non-validating ones succeed: the zone's DNSSEC is broken "
+               f"({', '.join(plain[ip][0].operator for ip in val_fail[:6])})",
                "Users of validating resolvers (a large share of the internet) cannot reach the domain.")
     elif failing:
-        c.warn("some_fail", f"{len(failing)} of {len(plain)} resolvers fail some lookups: "
-               + "; ".join(f"{plain[ip][0].operator} ({', '.join(fails[ip])})" for ip in failing[:6]))
+        text = (f"{len(failing)} of {len(plain)} resolvers fail some lookups: "
+                + "; ".join(f"{plain[ip][0].operator} ({', '.join(fails[ip])})" for ip in failing[:6]))
+        if len(failing) >= few:
+            c.warn("some_fail", text, "Resolution fails from a sizeable part of the internet.")
+        else:
+            c.info("some_fail", text, "A few resolvers failing is usually their own problem (rate limits, "
+                   "unreachable from this host), or the domain's DNS refusing queries from some countries.")
 
     nx = [ip for ip in plain if any(a is not None and a.nxdomain for a in views[ip].values())]
     if nx and truth.get("SOA"):
@@ -144,14 +153,24 @@ async def run(ctx: Ctx) -> CheckResult:
                 and set(views[ip][t].records) != want and ip not in nx]
         if not diff:
             continue
-        who = ", ".join(f"{plain[ip][0].operator} ({plain[ip][0].location})" for ip in diff[:6])
+        c.data.setdefault("differences", {})[t] = {
+            plain[ip][0].operator: {"missing": sorted(want - set(views[ip][t].records))[:10],
+                                    "extra": sorted(set(views[ip][t].records) - want)[:10]} for ip in diff}
+        who = ", ".join(plain[ip][0].operator for ip in diff[:6]) + (" …" if len(diff) > 6 else "")
         if t in ("A", "AAAA"):
-            c.info(f"{t.lower()}_varies", f"{t} answers for {d} differ between resolvers ({len(diff)} of {len(plain)})",
-                   f"{who}. Expected with geographic or load-balanced DNS (CDNs).")
+            c.info(f"{t.lower()}_varies", f"{t} answers for {d} differ between resolvers ({len(diff)} of {len(plain)}: "
+                   f"{who})", "Expected with geographic or load-balanced DNS (CDNs).")
         else:
-            c.warn(f"{t.lower()}_differs", f"{len(diff)} of {len(plain)} resolvers return a different {t} set than "
-                   "the authoritative servers", f"{who}. Cached data from before a change (wait one TTL), or "
-                   "servers that still serve old data.")
+            sample = c.data["differences"][t][plain[diff[0]][0].operator]
+            how = (f"{plain[diff[0]][0].operator}: {len(sample['missing'])} missing, {len(sample['extra'])} extra")
+            text = (f"{len(diff)} of {len(plain)} resolvers return a different {t} set than the authoritative "
+                    f"servers ({who}; {how})")
+            if len(diff) >= few:
+                c.warn(f"{t.lower()}_differs", text, "Cached data from before a change (wait one TTL), or servers "
+                       "that still serve old data.")
+            else:
+                c.info(f"{t.lower()}_differs", text, "Only a few resolvers: usually their own caching or "
+                       "truncation of large answers, not a problem with the zone.")
     auth_serial = _serial(truth.get("SOA") or [])
     behind = [ip for ip in plain if views[ip]["SOA"] is not None and (s := _serial(views[ip]["SOA"].records))
               and auth_serial and s < auth_serial]

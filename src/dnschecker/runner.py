@@ -51,6 +51,8 @@ async def prepare(run: RunState) -> None:
             run.dns._cache.clear()
             run.resolver_note = (f"The local resolver gave no usable answer for the root NS set "
                                  f"({root_ns.rcode}); all lookups went over DNS-over-HTTPS ({s.doh_url}).")
+    if run.dns.dnssec_backend.name != "doh" and s.doh_url:
+        run.dns.dnssec_fallback = DohBackend(run.http, s.doh_url)
     msg = await run.dns.raw("", "DNSKEY")
     has_sig = msg is not None and any(x.rdtype == dns.rdatatype.RRSIG for x in msg.answer)
     if run.dns.dnssec_backend.name == "doh":
@@ -125,6 +127,8 @@ async def evaluate(run: RunState, domain_name: str, index: int = 0,
         report.notes.append("Outbound DNS over TCP is blocked from this host; TCP tests were skipped.")
     if run.resolver_note:
         report.notes.append(run.resolver_note)
+    if run.dns.dnssec_note and run.dns.dnssec_note not in report.notes:
+        report.notes.append(run.dns.dnssec_note)
     if run.dnssec_source.startswith("doh ("):
         report.notes.append("DNSSEC data was fetched over DNS-over-HTTPS because the local resolver strips "
                             "DNSSEC records.")

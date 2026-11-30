@@ -350,7 +350,14 @@ async def run(ctx: Ctx) -> CheckResult:
     ver = [r for r in good if r.get("version_bind")]
     import re as _re
 
-    leaks = [r for r in ver if _re.search(r"\d+\.\d+", r["version_bind"])]
+    software = r"bind|knot|powerdns|pdns|nsd|unbound|microsoft|windows|dnsmasq|yadifa|simple dns|bluecat|infoblox"
+    # A software name, or a BIND-style x.y.z version (not a date-like build tag).
+    leaks = [r for r in ver if _re.search(software, r["version_bind"], _re.IGNORECASE)
+             or _re.match(r"^\d{1,2}\.\d+\.\d+", r["version_bind"])]
+    opaque = [r for r in ver if r not in leaks]
+    if opaque:
+        c.info("version_answered", "version.bind answered with an opaque string (no software identified): "
+               + "; ".join(f"{r['host']}: {r['version_bind']}" for r in opaque[:3]))
     if leaks:
         c.warn("version_disclosed", "Nameserver software version disclosed (version.bind): " + "; ".join(
             f"{r['host']}: {r['version_bind']}" for r in leaks[:4]),

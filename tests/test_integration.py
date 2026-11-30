@@ -8,7 +8,9 @@ from fakedns import Behaviour
 @pytest.fixture(scope="module")
 def healthy():
     u, anchors = U.build(extra="old IN CNAME gone.nothere.test.\nintranet IN A 10.0.0.5\n"
-                               "_ldap._tcp.dc._msdcs IN SRV 0 100 389 dc1.example.test.")
+                               "_ldap._tcp.dc._msdcs IN SRV 0 100 389 dc1.example.test.\n"
+                               "lan1 IN CNAME printer.sunet.\nlan2 IN CNAME scanner.sunet.\n"
+                               "stale IN CNAME gone.example.test.")
     rep, run = U.check(u, anchors)
     yield rep, run
     u.stop()
@@ -52,7 +54,13 @@ def test_hostnames_and_takeover(healthy):
     assert U.status_of(h, "internal_srv") == "WARN"
     t = rep.checks["takeover"]
     assert U.status_of(t, "unregistered_target") == "FAIL"
-    assert t.data["findings"][0]["name"] == "old.example.test"
+    risks = {f["name"]: f["risk"] for f in t.data["findings"]}
+    assert risks["old.example.test"] == "unregistered_target"
+    assert risks["lan1.example.test"] == risks["lan2.example.test"] == "internal_target"
+    assert risks["stale.example.test"] == "dangling"
+    internal = [f for f in t.findings if f.id == "takeover.internal_target"]
+    assert len(internal) == 1 and internal[0].status.value == "INFO" and internal[0].message.startswith("2 CNAMEs")
+    assert U.status_of(t, "dangling_cname") == "INFO"
 
 
 def test_records_mail_caa(healthy):

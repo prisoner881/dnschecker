@@ -194,3 +194,69 @@ def test_banner_plain_when_not_terminal():
 def test_rdata_imports():
     rd = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.CAA, '0 issue "ca.test"')
     assert rd.tag == b"issue"
+
+
+def test_dnssec_fallback_when_resolver_drops_signatures():
+    import asyncio
+
+    import dns.message
+    import dns.rrset
+
+    from dnschecker.dns import DNS, DnsBackend, unsigned_response
+
+    def answer(q, signed):
+        r = dns.message.make_response(q)
+        r.answer.append(dns.rrset.from_text("com.", 86400, "IN", "DS", "19718 13 2 " + "AB" * 32))
+        if signed:
+            r.answer.append(dns.rrset.from_text("com.", 86400, "IN", "RRSIG",
+                                                "DS 8 1 86400 20261212000000 20261129000000 20326 . AAAA"))
+        return r
+
+    class Stub(DnsBackend):
+        name = "system"
+
+        def __init__(self, signed):
+            self.signed = signed
+            self.asked = 0
+
+        async def exchange(self, q, timeout):
+            self.asked += 1
+            return answer(q, self.signed)
+
+    stripping, doh = Stub(False), Stub(True)
+    doh.name = "doh"
+    d = DNS(stripping)
+    d.dnssec_fallback = doh
+    msg = asyncio.run(d.raw("com", "DS"))
+    assert not unsigned_response(msg)
+    assert d.dnssec_backend is doh and "without their signatures" in d.dnssec_note
+    # A genuinely unsigned answer stays with the resolver.
+    plain = DNS(Stub(False))
+    plain.dnssec_fallback = Stub(False)
+    asyncio.run(plain.raw("example.com", "A"))
+    assert plain.dnssec_backend is plain.backend and not plain.dnssec_note
+
+
+def test_registration_state_special_names():
+    import asyncio
+
+    from dnschecker.config import Settings
+    from dnschecker.context import RunState
+    from dnschecker.dns import DNS, NXDOMAIN, Answer, DnsBackend
+    from dnschecker.lookups import registration_state
+
+    class NoTld(DnsBackend):
+        name = "system"
+
+    d = DNS(NoTld())
+
+    async def fake_query(name, rdtype, fresh=False):
+        return Answer(name, rdtype, NXDOMAIN)
+
+    d.query = fake_query
+    s = Settings()
+    s.rdap = False
+    run = RunState(settings=s, dns=d, http=None)
+    assert asyncio.run(registration_state(run, "ms123.msv1.invalid"))[0] == "reserved"
+    assert asyncio.run(registration_state(run, "x.marketplace.aws.acme", owner="acme.com"))[0] == "own_tld"
+    assert asyncio.run(registration_state(run, "dorms-1.sunet"))[0] == "internal"

@@ -36,49 +36,86 @@ async def _http_unclaimed(ctx: Ctx, host: str, svc: Service) -> bool:
     return False
 
 
-async def _dangling(ctx: Ctx, c: CheckResult, h: dict, findings: list) -> None:
+async def _dangling(ctx: Ctx, h: dict, rows: list) -> None:
+    """Classify a CNAME'd hostname; the findings are grouped later."""
     name, chain = h["name"], h["cname_chain"]
     final = chain[-1]
     svc = next((s for s in (match_service(x) for x in reversed(chain)) if s), None)
-    row = {"name": name, "target": final, "service": svc.name if svc else ""}
+    row = {"name": name, "target": final, "service": svc.name if svc else "",
+           "edge": bool(svc and svc.status == "edge")}
     if h["rcode"] == "NXDOMAIN":
         zone = ctx.facts.get("zone", ctx.domain)
         state, how = ("registered", "")
         if not in_domain(final, zone):
-            state, how = await registration_state(ctx.run, final)
+            state, how = await registration_state(ctx.run, final, owner=ctx.domain)
+        row["how"] = how
         if state in ("unregistered", "probably_unregistered"):
             row["risk"] = "unregistered_target"
-            c.fail("unregistered_target", f"{name} is a CNAME to {final}, whose domain {org_domain(final)} is not "
-                   "registered: anyone can register it and take over the name",
-                   f"{how}. Remove the record or register the domain.")
+        elif state in ("reserved", "internal", "own_tld"):
+            row["risk"] = "internal_target"
         elif svc and svc.nxdomain:
             row["risk"] = "claimable"
-            sev = c.fail if svc.status == "vulnerable" else c.warn
-            sev("claimable", f"{name} is a dangling CNAME to {final} ({svc.name}): the resource no longer exists "
-                "and can be claimed by anyone with an account there",
-                "Remove the record, or re-create the resource." + (" Claimability depends on the service's "
-                                                                    "settings; confirm by hand." if svc.status == "edge"
-                                                                    else ""))
         else:
             row["risk"] = "dangling"
-            # Service-label names (_acme-challenge, DKIM selectors) usually
-            # point at a provider's validation names, which outsiders can't create.
-            (c.info if name.split(".")[0].startswith("_") else c.warn)("dangling_cname", f"{name} is a CNAME to {final}, which does not exist"
-                   + (f" ({svc.name})" if svc else ""),
-                   "A dangling alias. If the target name can ever be created by someone else (a lapsed "
-                   "domain, a released cloud resource), they control this name.")
-        findings.append(row)
+        rows.append(row)
         return
     if svc and svc.fingerprint and ctx.settings.http_fingerprints and not ctx.settings.passive and (h["a"] or h["aaaa"]):
         if await _http_unclaimed(ctx, name, svc):
             row["risk"] = "unclaimed"
-            sev = c.fail if svc.status == "vulnerable" else c.warn
-            sev("unclaimed", f"{name} points to {svc.name} ({final}), which answers that the resource is unclaimed: "
-                "anyone with an account there can take over the name",
-                "Remove the DNS record, or claim the resource again." + (" Confirm by hand: the service may "
-                                                                         "require ownership verification."
-                                                                         if svc.status == "edge" else ""))
-            findings.append(row)
+            rows.append(row)
+
+
+def _examples(rows: list, n: int = 5) -> str:
+    out = ", ".join(f"{r['name']} -> {r['target']}" for r in rows[:n])
+    return out + (f" (+{len(rows) - n} more)" if len(rows) > n else "")
+
+
+def _report(c: CheckResult, rows: list) -> None:
+    """One finding per kind of risk (and service), listing the names."""
+    groups: dict[tuple, list] = {}
+    for r in rows:
+        if r["risk"] == "dangling" and any(lbl.startswith("_") for lbl in r["name"].split(".")):
+            r["risk"] = "dangling_service_label"
+        groups.setdefault((r["risk"], r["service"], r["edge"]), []).append(r)
+    for (risk, svc, edge), rs in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        rs.sort(key=lambda r: r["name"])
+        n = len(rs)
+        one = n == 1
+        if risk == "unregistered_target":
+            c.fail("unregistered_target",
+                   (f"{rs[0]['name']} is a CNAME to {rs[0]['target']}, whose domain {org_domain(rs[0]['target'])} "
+                    "is not registered: anyone can register it and take over the name") if one else
+                   (f"{n} hostnames are CNAMEs to names whose domain is not registered: anyone can register those "
+                    f"domains and take the names over: {_examples(rs)}"),
+                   f"{rs[0].get('how', '')}. Remove the records or register the domains.")
+        elif risk in ("claimable", "unclaimed"):
+            sev = c.warn if edge else c.fail
+            if risk == "claimable":
+                text = (f"{rs[0]['name']} is a dangling CNAME to {rs[0]['target']} ({svc}): the resource no longer "
+                        "exists, so anyone with an account there can claim it and take over the name") if one else (
+                        f"{n} hostnames are dangling CNAMEs to {svc} resources that no longer exist: anyone with an "
+                        f"account there can claim them and take over the names: {_examples(rs)}")
+            else:
+                text = (f"{rs[0]['name']} points to {svc} ({rs[0]['target']}), which answers that the resource is "
+                        "unclaimed: anyone with an account there can claim it and take over the name") if one else (
+                        f"{n} hostnames point to {svc}, which answers that the resources are unclaimed: anyone with "
+                        f"an account there can take them over: {_examples(rs)}")
+            sev(risk, text,
+                "Remove the records, or re-create the resources." + (" Claimability depends on the service's "
+                                                                     "settings; confirm by hand." if edge else ""))
+        elif risk == "internal_target":
+            c.info("internal_target", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']}, a name that isn't public "
+                                       f"({rs[0].get('how', '')})") if one else
+                   f"{n} CNAMEs point to names that aren't public: {_examples(rs)}",
+                   "Not a takeover risk (nobody else can create those names), but it exposes internal naming and "
+                   "the names don't resolve for anyone outside.")
+        else:
+            label = " (service-label names such as DKIM or ACME)" if risk == "dangling_service_label" else ""
+            c.info("dangling_cname", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']}, which does not exist"
+                                      + (f" ({svc})" if svc else "")) if one else
+                   f"{n} stale CNAMEs{label} point to names that don't exist: {_examples(rs)}",
+                   "Leftover records. As far as can be told nobody else can create these targets, so they are "
+                   "not a takeover risk today; remove them before the target domains or services change hands.")
 
 
 async def _delegation(ctx: Ctx, c: CheckResult, name: str, findings: list) -> None:
@@ -145,12 +182,13 @@ async def run(ctx: Ctx) -> CheckResult:
         if extra not in names:
             hosts.append(await resolve_host(ctx, extra))
     findings: list = []
+    rows: list = []
     sem = asyncio.Semaphore(16)
 
     async def one(h):
         async with sem:
             if h.get("cname_chain"):
-                await _dangling(ctx, c, h, findings)
+                await _dangling(ctx, h, rows)
 
     await asyncio.gather(*(one(h) for h in hosts))
     with_cname = sum(1 for h in hosts if h.get("cname_chain"))
@@ -161,7 +199,9 @@ async def run(ctx: Ctx) -> CheckResult:
         probe = await resolve_host(ctx, f"dc-wc-takeover.{ctx.facts['zone']}")
         if probe["cname_chain"]:
             probe["name"] = f"*.{ctx.facts['zone']} (wildcard)"
-            await _dangling(ctx, c, probe, findings)
+            await _dangling(ctx, probe, rows)
+    _report(c, rows)
+    findings += [{k: r[k] for k in ("name", "target", "service", "risk")} for r in rows]
 
     # Broken subdomain delegations.
     if ctx.active:

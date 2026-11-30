@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("--no-wordlist", action="store_true", help="don't try the built-in list of common hostnames")
     chk.add_argument("--wordlist", metavar="FILE", help="extra hostnames to try, one label per line")
     chk.add_argument("--no-nsec-walk", action="store_true", help="don't enumerate NSEC-signed zones")
-    chk.add_argument("--max-hostnames", type=int, metavar="N", help="hostnames resolved per domain (default 400)")
+    chk.add_argument("--max-hostnames", type=int, metavar="N", help="hostnames resolved per domain (default 1000)")
     chk.add_argument("--no-http", action="store_true",
                      help="no HTTP fingerprinting of takeover-prone hosts")
     chk.add_argument("--no-propagation", action="store_true", help="skip the public-resolver propagation check")

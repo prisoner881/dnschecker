@@ -29,8 +29,9 @@ _KEY_INFO = {
 }
 
 
-def badge(s: Status) -> Text:
-    return Text(s.value, style=STYLE[s])
+def badge(s: Status, short: bool = False) -> Text:
+    text = ("ERR" if s == Status.ERROR else s.value) if short else s.value
+    return Text(text, style=STYLE[s])
 
 
 def domain_panel(rep: DomainReport, verbose: bool = False) -> Panel:
@@ -79,18 +80,18 @@ def summary_table(reports: list[DomainReport]) -> Table:
 
     t = Table(title="Summary", header_style="bold", box=box.SIMPLE_HEAD, pad_edge=False, padding=(0, 1),
               collapse_padding=True)
-    t.add_column("Domain", overflow="fold", min_width=12, ratio=1)
-    t.add_column("Overall", no_wrap=True, width=5)
+    t.add_column("Domain", overflow="fold", min_width=10, ratio=1)
+    t.add_column("All", no_wrap=True, width=5)
     t.add_column("F/W", justify="right", no_wrap=True)
-    short = {"delegation": "Deleg", "nameservers": "NS", "servers": "Srv", "dnssec": "DSEC", "records": "Recs",
-             "caa": "CAA", "mail": "Mail", "takeover": "Takeo", "propagation": "Prop"}
+    short = {"delegation": "Dlg", "nameservers": "NS", "servers": "Srv", "dnssec": "DSEC", "records": "Recs",
+             "caa": "CAA", "mail": "Mail", "takeover": "Tkov", "propagation": "Prop"}
     for c in cols:
-        t.add_column(short.get(c, dict(CHECK_ORDER)[c]), no_wrap=True, width=5)
+        t.add_column(short.get(c, dict(CHECK_ORDER)[c]), no_wrap=True, width=4)
     for rep in reports:
         counts = rep.counts()
         row = [rep.domain, badge(rep.overall_status), f"{counts['FAIL']}/{counts['WARN']}"]
         for c in cols:
-            row.append(badge(rep.checks[c].status) if c in rep.checks else Text("-", style="dim"))
+            row.append(badge(rep.checks[c].status, short=True) if c in rep.checks else Text("-", style="dim"))
         t.add_row(*row)
     return t
 
