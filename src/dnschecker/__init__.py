@@ -1,6 +1,6 @@
 """dnschecker: evaluate the DNS configuration and security of a domain."""
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 NAME = "dnschecker"
 BANNER = f"{NAME} {__version__}"
 TAGLINE = "Checks a domain's delegation, nameservers, DNSSEC, records, hostnames and takeover risks."

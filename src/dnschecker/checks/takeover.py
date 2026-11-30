@@ -19,7 +19,7 @@ import re
 from ..context import Ctx
 from ..data.takeover import EDGE_DNS_PROVIDERS, Service, claimability, match_dns_provider, match_service
 from ..dns import norm_name
-from ..domains import in_domain, org_domain
+from ..domains import in_domain, is_hostname, org_domain
 from ..lookups import registration_state
 from ..models import CheckResult
 
@@ -49,6 +49,10 @@ async def _dangling(ctx: Ctx, h: dict, rows: list) -> None:
             break
     row = {"name": name, "target": final, "service": svc.name if svc else "",
            "edge": claim == "edge" or bool(svc and svc.status == "edge" and not svc.nxdomain)}
+    if not is_hostname(final, allow_underscore=True):
+        row["risk"] = "invalid_target"  # a URL or stray characters typed into a CNAME
+        rows.append(row)
+        return
     if h["rcode"] == "NXDOMAIN":
         zone = ctx.facts.get("zone", ctx.domain)
         state, how = ("registered", "")
@@ -110,6 +114,11 @@ def _report(c: CheckResult, rows: list) -> None:
             sev(risk, text,
                 "Remove the records, or re-create the resources." + (" Claimability depends on the service's "
                                                                      "settings; confirm by hand." if edge else ""))
+        elif risk == "invalid_target":
+            c.warn("invalid_target", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']!r}, which is not a host name"
+                                      if one else f"{n} CNAMEs hold something that is not a host name: "
+                                      + ", ".join(f"{r['name']} -> {r['target']!r}" for r in rs[:5])),
+                   "Often a URL typed where a host name belongs. The name can never resolve; fix or remove the record.")
         elif risk == "internal_target":
             c.info("internal_target", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']}, a name that isn't public "
                                        f"({rs[0].get('how', '')})") if one else

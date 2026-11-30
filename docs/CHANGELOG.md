@@ -7,6 +7,23 @@ number (0.1.1, …). New checks and features bump the middle number (0.2.0,
 …). From 1.0.0, changes that break the CSV or JSON layout or rename finding
 identifiers bump the first number.
 
+## 0.1.4 — 2026-11-30
+
+Fixes from the fourth 100-domain validation run, on 0.1.3.
+
+### Fixed
+- **A CNAME holding a URL** (a web address typed where a host name belongs)
+  was reported as a name in a non-public top-level domain. It is now
+  `takeover.invalid_target` (WARN): the record can never resolve.
+
+### Changed
+- **More hostnames checked per domain, at lower cost.** Run-to-run
+  differences in takeover findings came from discovery: which sources
+  answered, and the 1000-name cap (hit on 45 of 100 domains). A name whose
+  A lookup returns NXDOMAIN doesn't exist, so its AAAA lookup is now skipped.
+  Most names from certificates and passive data are in that state, which
+  roughly halves the queries. `--max-hostnames` defaults to 3000.
+
 ## 0.1.3 — 2026-11-30
 
 Fixes from the third 100-domain validation run, on 0.1.2. The passive

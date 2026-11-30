@@ -140,7 +140,13 @@ async def nsec_walk(ctx: Ctx, zone: str) -> list[str]:
 
 
 async def resolve_host(ctx: Ctx, name: str) -> dict:
-    a, aaaa = await asyncio.gather(ctx.dns.query(name, "A"), ctx.dns.query(name, "AAAA"))
+    from ..dns import Answer
+
+    a = await ctx.dns.query(name, "A")
+    # NXDOMAIN for A means the name doesn't exist at all (most names from
+    # certificates and passive data): skip the AAAA lookup.
+    aaaa = Answer(name, "AAAA", a.rcode, cname=a.cname, chain=a.chain) if a.nxdomain else \
+        await ctx.dns.query(name, "AAAA")
     chain = a.chain or aaaa.chain
     rcode = a.rcode if a.rcode != "NOERROR" or a.ok else aaaa.rcode
     return {"name": name, "rcode": rcode, "cname_chain": chain, "a": a.records, "aaaa": aaaa.records,

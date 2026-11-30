@@ -10,7 +10,8 @@ def healthy():
     u, anchors = U.build(extra="old IN CNAME gone.nothere.test.\nintranet IN A 10.0.0.5\n"
                                "_ldap._tcp.dc._msdcs IN SRV 0 100 389 dc1.example.test.\n"
                                "lan1 IN CNAME printer.sunet.\nlan2 IN CNAME scanner.sunet.\n"
-                               "stale IN CNAME gone.example.test.")
+                               "stale IN CNAME gone.example.test.\n"
+                               "portal IN CNAME https\\://vendor.example/logon.html.")
     rep, run = U.check(u, anchors)
     yield rep, run
     u.stop()
@@ -61,6 +62,7 @@ def test_hostnames_and_takeover(healthy):
     internal = [f for f in t.findings if f.id == "takeover.internal_target"]
     assert len(internal) == 1 and internal[0].status.value == "INFO" and internal[0].message.startswith("2 CNAMEs")
     assert U.status_of(t, "dangling_cname") == "INFO"
+    assert U.status_of(t, "invalid_target") == "WARN"
 
 
 def test_records_mail_caa(healthy):

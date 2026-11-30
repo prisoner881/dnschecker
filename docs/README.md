@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.3`. `dnschecker --version` prints that line too.
+Current version: **0.1.4** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.4`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -106,7 +106,7 @@ DNS offers no way to list a zone's names, so the tool collects them from every s
 * **The zone's own records**: nameserver, MX, SOA primary and SRV targets inside the domain.
 * **Common names**: about 270 (`--no-wordlist` to turn off, `--wordlist FILE` to add your own). When the zone has a wildcard, guessed names that only resolve through it are dropped.
 
-Up to 1000 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it. Names from certificates or passive data that no longer exist in DNS are counted but not listed, unless they still have a CNAME (which the takeover check needs) or their lookups fail.
+Up to 3000 names are resolved (`--max-hostnames`), with sources ranked by reliability. Every name keeps a record of the sources that found it. Names from certificates or passive data that no longer exist in DNS are counted but not listed, unless they still have a CNAME (which the takeover check needs) or their lookups fail.
 
 ### Takeover detection
 
