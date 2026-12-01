@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.5** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.5`. `dnschecker --version` prints that line too.
+Current version: **1.0.0** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 1.0.0`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -210,4 +210,4 @@ pytest
 
 The tests need no network. `tests/fakedns.py` builds a small DNS universe on loopback addresses: a signed root, a TLD and a domain with two nameservers. The servers answer over UDP and TCP and can be told to misbehave: lame, no TCP, dropping or mishandling EDNS, open recursion, open zone transfer, version disclosure, out-of-sync serials, wrong glue, broken negative answers. A small recursive resolver iterates from the fake root. The tool runs against it end to end with direct queries enabled. Signatures are made with real keys, so the chain-of-trust code is tested against valid, expired and mismatched DNSSEC.
 
-Versioning: bug fixes and severity or wording corrections bump the last number (0.1.1, …). New checks and features bump the middle number (0.2.0, …). From 1.0.0, changes that break the CSV or JSON layout or rename finding identifiers bump the first number.
+Versioning (from 1.0.0): bug fixes and severity or wording corrections bump the last number (1.0.1, …). New checks and features bump the middle number (1.1.0, …). Changes that break the CSV or JSON layout, or rename finding identifiers, bump the first number (2.0.0).

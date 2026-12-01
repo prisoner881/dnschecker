@@ -2,10 +2,24 @@
 
 All notable changes to dnschecker.
 
-Versioning: bug fixes and severity or wording corrections bump the last
-number (0.1.1, …). New checks and features bump the middle number (0.2.0,
-…). From 1.0.0, changes that break the CSV or JSON layout or rename finding
-identifiers bump the first number.
+Versioning (from 1.0.0): bug fixes and severity or wording corrections bump
+the last number (1.0.1, …). New checks and features bump the middle number
+(1.1.0, …). Changes that break the CSV or JSON layout, or rename finding
+identifiers, bump the first number (2.0.0).
+
+## 1.0.0 — 2026-12-01
+
+First stable release: 0.1.5 validated across six 100-domain runs (five
+companies per NAICS sector). The last run produced no tool-caused false
+positives; the results that still differ between runs come from which
+hostnames the external discovery sources return, and from the domains'
+own configuration changes.
+
+From this release the CSV columns, the JSON layout and the finding
+identifiers (listed in [CHECKS.md](CHECKS.md)) are stable: changing them
+needs a new major version.
+
+No functional changes from 0.1.5.
 
 ## 0.1.5 — 2026-12-01
 
