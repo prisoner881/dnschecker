@@ -36,7 +36,10 @@ SERVICES: tuple[Service, ...] = (
     Service("AWS Elastic Beanstalk", (".elasticbeanstalk.com",), True, labels=2),
     # <name>.azurewebsites.net; <app>.<environment>.p.azurewebsites.net needs a
     # whole App Service Environment of that name.
-    Service("Azure", (".azurewebsites.net",), True, labels=1, otherwise="edge"),
+    Service("Azure", (".p.azurewebsites.net",), True, labels=2, status="edge"),
+    # <name>-<hash>.<region>-01.azurewebsites.net (unique default host names)
+    # carry a random hash and can't be chosen.
+    Service("Azure", (".azurewebsites.net",), True, labels=1),
     Service("Azure", (".cloudapp.azure.com",), True, labels=2),  # <label>.<region>
     Service("Azure", (".trafficmanager.net", ".blob.core.windows.net", ".azure-api.net", ".azurehdinsight.net",
                       ".azurecontainer.io", ".database.windows.net", ".azuredatalakestore.net",

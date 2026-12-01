@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **0.1.4** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.4`. `dnschecker --version` prints that line too.
+Current version: **0.1.5** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 0.1.5`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -92,7 +92,7 @@ The tool validates DNSSEC itself instead of trusting a resolver's verdict.
 6. **Grading.** Algorithms that must not be used (RSAMD5, DSA, ECC-GOST) fail; SHA-1 based algorithms warn. RSA keys under 1024 bits fail, under 2048 warn. SHA-1-only and GOST DS digests warn. Also reported: revoked keys, oversized key sets, stale DS records left over from a rollover, and CDS/CDNSKEY records (delete requests, pending rollovers, CDS pointing at no key, bootstrapping a zone the parent doesn't anchor yet).
 7. **Per server.** With direct queries, every authoritative server address is asked for its signed DNSKEY and SOA. Invalid or missing signatures are reported per server, and differing key sets between servers are flagged.
 
-DNSSEC data comes from the recursive resolver with the DO and CD bits set. Every answer that comes back without signatures is asked again over DNS-over-HTTPS. If that copy is signed, the local resolver is dropping signatures (caching stub resolvers do this), and the rest of the run takes DNSSEC data from DNS-over-HTTPS. The report says so.
+DNSSEC data comes from the recursive resolver with the DO and CD bits set. Every answer that comes back without signatures (including an empty answer with no SOA, which no authoritative server gives) is asked again over DNS-over-HTTPS. A missing DNSKEY set, which would make the zone bogus, is also confirmed over DNS-over-HTTPS and, when possible, from the zone's own servers before it is reported. If that copy is signed, the local resolver is dropping signatures (caching stub resolvers do this), and the rest of the run takes DNSSEC data from DNS-over-HTTPS. The report says so.
 
 ### Hostname discovery
 

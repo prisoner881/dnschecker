@@ -7,6 +7,24 @@ number (0.1.1, …). New checks and features bump the middle number (0.2.0,
 …). From 1.0.0, changes that break the CSV or JSON layout or rename finding
 identifiers bump the first number.
 
+## 0.1.5 — 2026-12-01
+
+Fixes from the fifth 100-domain validation run, on 0.1.4.
+
+### Fixed
+- **A signed domain was reported bogus** ("DS record at the parent but no
+  DNSKEY"). The local caching resolver returned an empty answer, with no
+  records and no SOA, for a large DNSKEY set. Such an answer is now treated
+  as unsigned and asked again over DNS-over-HTTPS. A missing DNSKEY set is
+  also confirmed over DNS-over-HTTPS and from the zone's own servers before
+  it is reported.
+- **Azure App Service names with a random hash**
+  (`<name>-<hash>.<region>-01.azurewebsites.net`) were WARN as possibly
+  claimable. They can't be chosen, so they are no longer claimable. App
+  Service Environment names stay WARN.
+- **A CNAME to the DNS root** was shown as `''`; it now reads "the DNS root
+  (.)".
+
 ## 0.1.4 — 2026-11-30
 
 Fixes from the fourth 100-domain validation run, on 0.1.3.

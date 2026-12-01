@@ -230,6 +230,16 @@ def test_dnssec_fallback_when_resolver_drops_signatures():
     msg = asyncio.run(d.raw("com", "DS"))
     assert not unsigned_response(msg)
     assert d.dnssec_backend is doh and "without their signatures" in d.dnssec_note
+    # An empty answer (no records, no SOA) is re-asked too.
+    class Empty(DnsBackend):
+        name = "system"
+
+        async def exchange(self, q, timeout):
+            return dns.message.make_response(q)
+
+    e = DNS(Empty())
+    e.dnssec_fallback = doh
+    assert not unsigned_response(asyncio.run(e.raw("com", "DS")))
     # A genuinely unsigned answer stays with the resolver.
     plain = DNS(Stub(False))
     plain.dnssec_fallback = Stub(False)
@@ -270,6 +280,7 @@ def test_claimability_by_name_shape():
 
     assert st("myapp.azurewebsites.net") == "vulnerable"
     assert st("app.my-ase.p.azurewebsites.net") == "edge"  # needs a whole App Service Environment
+    assert st("app-fhg7esd2etdvf2dt.eastus2-01.azurewebsites.net") == "none"  # random hash
     assert st("label.eastus.cloudapp.azure.com") == "vulnerable"
     assert st("020d249c-1ab9-4585-b2cd-abd373eb016c.cloudapp.net") == "none"  # generated GUID
     assert st("prof.trafficmanager.net") == "vulnerable"

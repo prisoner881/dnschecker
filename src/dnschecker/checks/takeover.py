@@ -115,9 +115,12 @@ def _report(c: CheckResult, rows: list) -> None:
                 "Remove the records, or re-create the resources." + (" Claimability depends on the service's "
                                                                      "settings; confirm by hand." if edge else ""))
         elif risk == "invalid_target":
-            c.warn("invalid_target", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']!r}, which is not a host name"
-                                      if one else f"{n} CNAMEs hold something that is not a host name: "
-                                      + ", ".join(f"{r['name']} -> {r['target']!r}" for r in rs[:5])),
+            def shown(t: str) -> str:
+                return "the DNS root (.)" if not t else repr(t)
+
+            c.warn("invalid_target", (f"{rs[0]['name']} is a CNAME to {shown(rs[0]['target'])}, which is not a host "
+                                      "name" if one else f"{n} CNAMEs hold something that is not a host name: "
+                                      + ", ".join(f"{r['name']} -> {shown(r['target'])}" for r in rs[:5])),
                    "Often a URL typed where a host name belongs. The name can never resolve; fix or remove the record.")
         elif risk == "internal_target":
             c.info("internal_target", (f"{rs[0]['name']} is a CNAME to {rs[0]['target']}, a name that isn't public "

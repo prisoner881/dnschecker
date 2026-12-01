@@ -317,11 +317,7 @@ async def _zone(ctx: Ctx, c: CheckResult, z: str, parent: ZoneState | None, anch
     keys, ksig = _rrsets(km, "answer", z, "DNSKEY") if km is not None else (None, None)
     st.dnskey_rrset = keys
     if keys is not None:
-        for k in keys:
-            st.keys.append({"tag": dns.dnssec.key_id(k), "algorithm": int(k.algorithm),
-                            "algorithm_name": alg_name(k.algorithm), "flags": k.flags,
-                            "sep": bool(k.flags & 1), "revoked": bool(k.flags & 0x80),
-                            "zone_key": bool(k.flags & 0x100), "bits": key_bits(k)})
+        st.keys = [_key_info(k) for k in keys]
 
     # The DS set (from the parent) or the trust anchors (for the root).
     if parent is None:
@@ -354,6 +350,13 @@ async def _zone(ctx: Ctx, c: CheckResult, z: str, parent: ZoneState | None, anch
         st.ds.append({"tag": ds.key_tag, "algorithm": int(ds.algorithm), "digest_type": int(ds.digest_type),
                       "digest_name": DIGEST_NAMES.get(int(ds.digest_type), str(int(ds.digest_type))),
                       "matches_key": False})
+    if keys is None:
+        # A FAIL this serious is confirmed first: over DNS-over-HTTPS and, when
+        # possible, straight from the zone's own servers.
+        keys, ksig = await _confirm_dnskey(ctx, z)
+        if keys is not None:
+            st.dnskey_rrset = keys
+            st.keys = [_key_info(k) for k in keys]
     if keys is None:
         st.status = "bogus"
         st.reason = "DS at the parent but no DNSKEY in the zone"
@@ -408,6 +411,30 @@ async def _zone(ctx: Ctx, c: CheckResult, z: str, parent: ZoneState | None, anch
     if is_target:
         _grade_keys(c, z, keys, st)
     return st
+
+
+def _key_info(k) -> dict:
+    import dns.dnssec
+
+    return {"tag": dns.dnssec.key_id(k), "algorithm": int(k.algorithm), "algorithm_name": alg_name(k.algorithm),
+            "flags": k.flags, "sep": bool(k.flags & 1), "revoked": bool(k.flags & 0x80),
+            "zone_key": bool(k.flags & 0x100), "bits": key_bits(k)}
+
+
+async def _confirm_dnskey(ctx: Ctx, z: str):
+    msgs = []
+    fb = ctx.dns.dnssec_fallback
+    msgs.append(await (ctx.dns._raw_from(fb, z, "DNSKEY") if fb is not None else ctx.dns.raw(z, "DNSKEY", fresh=True)))
+    if ctx.active and z == ctx.facts.get("zone"):
+        for r in (ctx.facts.get("good_probes") or [])[:2]:
+            rep = await ctx.dns.ask(r["ip"], z, "DNSKEY", dnssec=True)
+            msgs.append(rep.msg if rep.ok else None)
+    for m in msgs:
+        if m is not None:
+            rr, sig = _rrsets(m, "answer", z, "DNSKEY")
+            if rr is not None:
+                return rr, sig
+    return None, None
 
 
 def _grade_ds(c: CheckResult, z: str, ds: list[dict], where: str) -> None:

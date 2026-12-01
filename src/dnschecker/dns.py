@@ -378,13 +378,13 @@ class DNS:
 
 
 def unsigned_response(msg) -> bool:
-    """No RRSIG anywhere in an answer that has data or an SOA to sign."""
+    """No RRSIG anywhere in the answer and authority sections. That includes
+    an answer with no records and no SOA at all, which no authoritative
+    server gives: a stub resolver that dropped what it got."""
     import dns.rdatatype
 
     sections = list(msg.answer) + list(msg.authority)
-    if any(x.rdtype == dns.rdatatype.RRSIG for x in sections):
-        return False
-    return bool(msg.answer) or any(x.rdtype == dns.rdatatype.SOA for x in msg.authority)
+    return not any(x.rdtype == dns.rdatatype.RRSIG for x in sections)
 
 
 def is_ip(s: str) -> bool:
