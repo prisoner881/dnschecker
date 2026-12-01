@@ -203,6 +203,8 @@ Each check has a confidence (`high`, `medium`, `low`) saying how sure the result
 
 ## Development
 
+Maintainers: [HANDOFF.md](HANDOFF.md) covers the architecture, design decisions, test harness, validation history, backlog and release procedure.
+
 ```bash
 source start-venv.sh
 pytest
