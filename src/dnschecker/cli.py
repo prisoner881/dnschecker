@@ -46,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
                      "or DNS-over-HTTPS (for networks that block port 53; no direct server tests)")
     dns.add_argument("--resolver", action="append", default=[], metavar="IP",
                      help="recursive resolver to use instead of the system's (repeatable)")
+    dns.add_argument("--source-proxy", metavar="URL",
+                     help="send lookups at public sources (RDAP, WHOIS, Certificate Transparency, DNS over HTTPS) "
+                          "through this shared cache (sourcecache), e.g. http://127.0.0.1:3128; the domain's own "
+                          "servers are never contacted through it (env: DNSCHECKER_SOURCE_PROXY)")
+    dns.add_argument("--source-ca", metavar="FILE", help="the source cache's CA certificate (env: DNSCHECKER_SOURCE_CA)")
     dns.add_argument("--doh-url", help="DNS-over-HTTPS endpoint (RFC 8484 wire format)")
     dns.add_argument("--no-direct", action="store_true",
                      help="never query authoritative servers directly (skips server, consistency and "
@@ -99,6 +104,10 @@ def apply_args(settings: Settings, args: argparse.Namespace) -> Settings:
     s.passive = args.passive
     if args.no_rdap:
         s.rdap = False
+    if args.source_proxy:
+        s.source_proxy = args.source_proxy
+    if args.source_ca:
+        s.source_ca = args.source_ca
     if args.no_whois:
         s.whois = False
     if args.no_ct:
@@ -174,6 +183,13 @@ def main(argv: list[str] | None = None) -> int:
     fmt = output_format(args)
 
     info: dict = {}
+    if settings.source_proxy:
+        from .http import source_cache_problem
+
+        why = source_cache_problem(settings.source_proxy, settings.source_ca)
+        if why:
+            print(f"dnschecker: {why}", file=sys.stderr)
+            return 2
     reports = asyncio.run(_run_with_progress(settings, domains, err, info))
 
     if args.output:

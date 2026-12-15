@@ -187,7 +187,7 @@ class DohBackend(DnsBackend):
         import dns.message
 
         q.id = 0  # RFC 8484 4.1: cache-friendly
-        r = await self.http.client.post(self.url, content=q.to_wire(), timeout=timeout,
+        r = await self.http.source_post(self.url, content=q.to_wire(), timeout=timeout,
                                         headers={"content-type": "application/dns-message",
                                                  "accept": "application/dns-message"})
         if r.status_code != 200:

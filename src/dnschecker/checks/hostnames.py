@@ -52,7 +52,7 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
         last = ""
         for attempt in range(3):  # its web front end fails often; 404 and 5xx are usually transient
             try:
-                r = await ctx.http.client.get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json",
+                r = await ctx.http.source_get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json",
                                                                          "exclude": "expired"}, timeout=60)
                 if r.status_code == 200:
                     for row in r.json():
@@ -76,7 +76,7 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
             if after:
                 params["after"] = after
             try:
-                r = await ctx.http.client.get("https://api.certspotter.com/v1/issuances", params=params, timeout=40,
+                r = await ctx.http.source_get("https://api.certspotter.com/v1/issuances", params=params, timeout=40,
                                               headers=headers)
             except Exception as e:  # noqa: BLE001
                 errors.append(f"certspotter: {type(e).__name__}")
@@ -101,7 +101,7 @@ async def ct_names(ctx: Ctx, domain: str) -> tuple[set[str], list[str]]:
 async def passive_names(ctx: Ctx, domain: str) -> tuple[set[str], str]:
     """Names from a free subdomain-aggregation service (passive DNS and other public sources)."""
     try:
-        r = await ctx.http.client.get("https://api.subdomain.center/", params={"domain": domain}, timeout=40)
+        r = await ctx.http.source_get("https://api.subdomain.center/", params={"domain": domain}, timeout=40)
         if r.status_code != 200:
             return set(), f"HTTP {r.status_code}"
         data = r.json()

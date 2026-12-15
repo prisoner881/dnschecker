@@ -16,7 +16,7 @@ It combines the kinds of tests run by the popular online DNS analysis tools: cha
 * **Propagation that explains itself.** Answers from public resolvers on several continents are compared with the authoritative data. SERVFAIL from validating resolvers only, while non-validating ones answer, is reported as a DNSSEC failure. Differing address records are reported as geographic DNS, not as an error. Threat-blocking resolvers that refuse the domain are flagged.
 * **No false alarms from the checking host.** Before anything else, the tool finds out whether this host can reach authoritative servers directly, over UDP, TCP and IPv6. It also checks whether the local resolver is usable and passes DNSSEC records. Tests that can't run are skipped and say why; they are never blamed on the domain.
 
-Current version: **1.0.0** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 1.0.0`. `dnschecker --version` prints that line too.
+Current version: **1.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Every run starts with a small framed banner naming the tool and its version. It is printed on stderr, so CSV and JSON output on stdout stays clean. When stderr isn't a terminal (logs, pipes, CI), the banner is the plain line `dnschecker 1.1.0`. `dnschecker --version` prints that line too.
 
 ## Install
 
@@ -179,6 +179,16 @@ Each check has a confidence (`high`, `medium`, `low`) saying how sure the result
 * HTTP(S) requests to hostnames that point at takeover-prone services.
 
 `--passive` turns both off. The parent zone's servers, public resolvers, RDAP and CT are still queried.
+
+## Shared source cache (optional)
+
+With [sourcecache](https://github.com/prisoner881/sourcecache) running:
+
+```
+dnschecker example.com --source-proxy http://127.0.0.1:3128 --source-ca /path/to/sourcecache-ca.pem --resolver 127.0.0.2
+```
+
+RDAP, WHOIS, Certificate Transparency and DNS over HTTPS go through its proxy (`DNSCHECKER_SOURCE_PROXY`, `DNSCHECKER_SOURCE_CA`), and `--resolver` points recursive lookups at its DNS listener. What touches the domain itself never goes through it: the takeover fingerprints over HTTP(S), and the questions put to the domain's own nameservers and those of its parent zone. Don't use `HTTPS_PROXY` for this: it would apply to those requests too.
 
 ## Data sources
 

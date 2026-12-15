@@ -7,6 +7,14 @@ the last number (1.0.1, …). New checks and features bump the middle number
 (1.1.0, …). Changes that break the CSV or JSON layout, or rename finding
 identifiers, bump the first number (2.0.0).
 
+## 1.1.0 — 2026-12-15
+
+### Added
+- **Public sources through a shared cache** ([sourcecache](https://github.com/prisoner881/sourcecache)), off unless set: `--source-proxy` / `DNSCHECKER_SOURCE_PROXY` and `--source-ca` / `DNSCHECKER_SOURCE_CA`. RDAP, WHOIS, Certificate Transparency and DNS over HTTPS then go through it; hosts it does not serve are asked directly. The domain's own servers never go through it: the takeover fingerprints over HTTP(S), and the questions put to the domain's own nameservers and those of its parent zone. Point `--resolver` at its DNS listener for recursive lookups. A run stops at the start if the cache does not answer.
+
+### Fixed
+- **TTLs are read from the zone's own nameservers** when they may be asked (not with `--passive` or when port 53 is blocked). A caching resolver reports the time left in its cache, not the TTL the zone sets, so "NS TTL is 1987s; under an hour…" could appear for a zone whose TTL is a day. The JSON field `checks.records.data.ttl_source` says which was used.
+
 ## 1.0.0 — 2026-12-01
 
 First stable release: 0.1.5 validated across six 100-domain runs (five

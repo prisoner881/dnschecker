@@ -140,7 +140,7 @@ async def evaluate_all(settings: Settings, domains: list[str],
                        on_step: Callable[[str, str], None] | None = None,
                        on_done: Callable[[DomainReport], None] | None = None,
                        info: dict | None = None) -> list[DomainReport]:
-    http = Http()
+    http = Http(source_proxy=settings.source_proxy, source_ca=settings.source_ca)
     run = build_run(settings, http)
     sem = asyncio.Semaphore(max(1, settings.workers))
     results: list[DomainReport | None] = [None] * len(domains)

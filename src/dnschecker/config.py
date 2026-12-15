@@ -58,6 +58,8 @@ class Settings:
 
     # Tests only
     dns_port: int = 53
+    source_proxy: str = ""  # shared cache for public sources (sourcecache); never the domain's own servers
+    source_ca: str = ""  # its CA certificate
     whois_port: int = 43
     root_servers: list[str] = field(default_factory=list)  # empty = the real root servers
 
@@ -70,6 +72,8 @@ class Settings:
         except ImportError:  # pragma: no cover
             pass
         s = cls()
+        s.source_proxy = os.environ.get("DNSCHECKER_SOURCE_PROXY", "").strip()
+        s.source_ca = os.environ.get("DNSCHECKER_SOURCE_CA", "").strip()
         s.dns_mode = os.environ.get("DNSCHECKER_DNS_MODE", s.dns_mode) or s.dns_mode
         s.resolvers = _env_list("DNSCHECKER_RESOLVERS")
         s.doh_url = os.environ.get("DNSCHECKER_DOH_URL", s.doh_url) or s.doh_url

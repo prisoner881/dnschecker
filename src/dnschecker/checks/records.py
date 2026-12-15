@@ -79,6 +79,30 @@ async def wildcard_probe(ctx: Ctx, zone: str) -> dict:
     return out
 
 
+async def authoritative_ttls(ctx: Ctx, wanted: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """{(name, type): TTL} from the zone's own nameservers (the first that answers with authority)."""
+    import dns.flags
+    import dns.rcode
+    import dns.rdatatype
+
+    ips = [ip for addrs in (ctx.facts.get("ns_ips") or {}).values() for ip in addrs if ":" not in ip][:3]
+    out: dict[tuple[str, str], int] = {}
+
+    async def one(name: str, rdtype: str) -> None:
+        for ip in ips:
+            rep = await ctx.dns.ask(ip, name, rdtype)
+            msg = rep.msg
+            if msg is None or msg.rcode() != dns.rcode.NOERROR or not msg.flags & dns.flags.AA:
+                continue
+            for rrset in msg.answer:
+                if rrset.rdtype == dns.rdatatype.from_text(rdtype) and rrset.name.to_text(True).lower() == name.lower():
+                    out[(name, rdtype)] = int(rrset.ttl)
+                    return
+            return  # authoritative, but no such records here
+    await asyncio.gather(*(one(n, t) for n, t in wanted))
+    return out
+
+
 async def run(ctx: Ctx) -> CheckResult:
     c = ctx.check("records")
     zone = ctx.facts["zone"]
@@ -165,8 +189,16 @@ async def run(ctx: Ctx) -> CheckResult:
     if inventory.get("HTTPS") or inventory.get("SVCB"):
         c.info("https_rr", f"{d} publishes HTTPS/SVCB records (RFC 9460)")
 
-    # TTLs.
+    # TTLs. A resolver gives the time left in its cache, not the zone's TTL: when the domain's own
+    # nameservers may be asked, their authoritative answers decide.
     ns_ttl = ctx.facts.get("ns_ttl")
+    c.data["ttl_source"] = "resolver"
+    if ctx.active:
+        auth = await authoritative_ttls(ctx, [(zone, "NS")] + [(d, t) for t in ("A", "AAAA", "MX") if t in c.data["ttls"]])
+        if auth:
+            c.data["ttl_source"] = "authoritative"
+            ns_ttl = auth.pop((zone, "NS"), ns_ttl)
+            c.data["ttls"].update({t: ttl for (_, t), ttl in auth.items()})
     if ns_ttl is not None and ns_ttl < 3600:
         c.info("ns_ttl_short", f"NS TTL is {ns_ttl}s; under an hour makes resolution depend on the nameservers "
                "being reachable more often")
