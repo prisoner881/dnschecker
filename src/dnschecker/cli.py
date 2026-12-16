@@ -51,6 +51,9 @@ def build_parser() -> argparse.ArgumentParser:
                           "through this shared cache (sourcecache), e.g. http://127.0.0.1:3128; the domain's own "
                           "servers are never contacted through it (env: DNSCHECKER_SOURCE_PROXY)")
     dns.add_argument("--source-ca", metavar="FILE", help="the source cache's CA certificate (env: DNSCHECKER_SOURCE_CA)")
+    dns.add_argument("--web-proxy", metavar="URL",
+                     help="fetch the pages of subdomain-takeover checks through the source cache's web port, which "
+                          "keeps them, e.g. http://127.0.0.1:3129 (env: DNSCHECKER_WEB_PROXY)")
     dns.add_argument("--doh-url", help="DNS-over-HTTPS endpoint (RFC 8484 wire format)")
     dns.add_argument("--no-direct", action="store_true",
                      help="never query authoritative servers directly (skips server, consistency and "
@@ -108,6 +111,8 @@ def apply_args(settings: Settings, args: argparse.Namespace) -> Settings:
         s.source_proxy = args.source_proxy
     if args.source_ca:
         s.source_ca = args.source_ca
+    if args.web_proxy:
+        s.web_proxy = args.web_proxy
     if args.no_whois:
         s.whois = False
     if args.no_ct:
@@ -183,10 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     fmt = output_format(args)
 
     info: dict = {}
-    if settings.source_proxy:
+    for proxy in (settings.source_proxy, settings.web_proxy):
+        if not proxy:
+            continue
         from .http import source_cache_problem
 
-        why = source_cache_problem(settings.source_proxy, settings.source_ca)
+        why = source_cache_problem(proxy, settings.source_ca)
         if why:
             print(f"dnschecker: {why}", file=sys.stderr)
             return 2

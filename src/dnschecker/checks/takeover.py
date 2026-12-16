@@ -27,7 +27,7 @@ from ..models import CheckResult
 async def _http_unclaimed(ctx: Ctx, host: str, svc: Service) -> bool:
     for scheme in ("https", "http"):
         try:
-            r = await ctx.http.client.get(f"{scheme}://{host}/", timeout=8, follow_redirects=True)
+            r = await ctx.http.web_get(f"{scheme}://{host}/", timeout=8, follow_redirects=True)
         except Exception:  # noqa: BLE001 - unreachable over this scheme
             continue
         if svc.fingerprint and svc.fingerprint.lower() in r.text[:200_000].lower():

@@ -7,6 +7,13 @@ the last number (1.0.1, …). New checks and features bump the middle number
 (1.1.0, …). Changes that break the CSV or JSON layout, or rename finding
 identifiers, bump the first number (2.0.0).
 
+## Unreleased (sourcecache branch feature/one-cache)
+
+### Added
+- **Subdomain-takeover pages through the shared cache's web port** (sourcecache 0.12.0), off unless
+  set: `--web-proxy` / `DNSCHECKER_WEB_PROXY`. Redirects are followed hop by hop through it; its
+  error for a site it could not reach counts as no answer.
+
 ## 1.1.0 — 2026-12-15
 
 ### Added

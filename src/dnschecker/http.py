@@ -27,7 +27,7 @@ class Http:
     for public sources (RDAP, Certificate Transparency, DNS over HTTPS): through the shared source
     cache (sourcecache) when one is set, else the same direct client."""
 
-    def __init__(self, timeout: float = 10.0, source_proxy: str = "", source_ca: str = ""):
+    def __init__(self, timeout: float = 10.0, source_proxy: str = "", source_ca: str = "", web_proxy: str = ""):
         self.client = httpx.AsyncClient(
             headers={"User-Agent": USER_AGENT},
             timeout=timeout,
@@ -42,6 +42,15 @@ class Http:
             self.source = httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=timeout,
                                             follow_redirects=False, verify=ctx, proxy=source_proxy,
                                             trust_env=False)
+        # Optional: pages whose content is all that is checked (subdomain-takeover fingerprints) through the
+        # shared cache's web port, which keeps them.
+        self.web: httpx.AsyncClient | None = None
+        if web_proxy:
+            ctx = system_ssl_context()
+            if source_ca:
+                ctx.load_verify_locations(cafile=source_ca)
+            self.web = httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=max(timeout, 45.0),
+                                         follow_redirects=False, verify=ctx, proxy=web_proxy, trust_env=False)
         self.direct_hosts: set[str] = set()  # hosts the source cache does not serve
 
     async def source_request(self, method: str, url: str, **kw) -> httpx.Response:
@@ -61,10 +70,27 @@ class Http:
     async def source_post(self, url: str, **kw) -> httpx.Response:
         return await self.source_request("POST", url, **kw)
 
+    async def web_get(self, url: str, **kw) -> httpx.Response:
+        """GET a page whose content is checked: through the web port when set, else directly. Redirects are
+        followed hop by hop; the cache's error for a site it could not reach is raised as a connection error."""
+        if self.web is None:
+            return await self.client.get(url, **kw)
+        follow = kw.pop("follow_redirects", False)
+        for _ in range(10 if follow else 1):
+            r = await self.web.get(url, **kw)
+            if r.headers.get("x-source-cache", "").startswith("ERROR"):
+                raise httpx.ConnectError(f"via the source cache: {r.text.strip()[:200]}")
+            if not follow or r.status_code not in (301, 302, 303, 307, 308) or "location" not in r.headers:
+                return r
+            url = str(r.url.join(r.headers["location"]))
+        return r
+
     async def close(self) -> None:
         await self.client.aclose()
         if self.source is not None:
             await self.source.aclose()
+        if self.web is not None:
+            await self.web.aclose()
 
 
 def source_cache_problem(proxy: str, ca: str = "") -> str:

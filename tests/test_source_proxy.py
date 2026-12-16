@@ -133,3 +133,24 @@ def test_ttls_come_from_the_zones_own_servers():
 
     got = asyncio.run(authoritative_ttls(Ctx(), [("example.com", "NS"), ("example.com", "A"), ("example.com", "MX")]))
     assert got == {("example.com", "NS"): 86400, ("example.com", "A"): 300}
+
+
+def test_takeover_pages_go_through_the_web_port_when_set():
+    async def t():
+        http = Http(source_proxy="http://127.0.0.1:3128", web_proxy="http://127.0.0.1:3129")
+        seen = []
+
+        def web(request):
+            seen.append((request.url.host, request.url.path))
+            if request.url.host == "dead.example":
+                return httpx.Response(502, text="no connection", headers={"X-Source-Cache": "ERROR"})
+            if request.url.path == "/":
+                return httpx.Response(302, headers={"Location": "/home"})
+            return httpx.Response(200, text="There isn't a GitHub Pages site here.")
+
+        http.web = httpx.AsyncClient(transport=httpx.MockTransport(web))
+        r = await http.web_get("https://x.example/", follow_redirects=True)
+        assert "GitHub Pages" in r.text and seen == [("x.example", "/"), ("x.example", "/home")]
+        with pytest.raises(httpx.ConnectError):  # the cache's error is no answer, not the site's 502
+            await http.web_get("https://dead.example/")
+    asyncio.run(t())
