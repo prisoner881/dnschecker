@@ -24,7 +24,7 @@ def build_run(settings: Settings, http: Http) -> RunState:
     else:
         backend = SystemBackend(settings.resolvers or None, port=settings.dns_port if settings.resolvers else 53)
     main = DNS(backend, concurrency=24 if settings.dns_mode == "doh" else 64, timeout=settings.dns_timeout,
-               port=settings.dns_port)
+               port=settings.dns_port, fresh_after=settings.fresh_after)
     return RunState(settings=settings, dns=main, http=http)
 
 
@@ -140,7 +140,8 @@ async def evaluate_all(settings: Settings, domains: list[str],
                        on_step: Callable[[str, str], None] | None = None,
                        on_done: Callable[[DomainReport], None] | None = None,
                        info: dict | None = None) -> list[DomainReport]:
-    http = Http(source_proxy=settings.source_proxy, source_ca=settings.source_ca, web_proxy=settings.web_proxy)
+    http = Http(source_proxy=settings.source_proxy, source_ca=settings.source_ca, web_proxy=settings.web_proxy,
+                fresh_after=settings.fresh_after)
     run = build_run(settings, http)
     sem = asyncio.Semaphore(max(1, settings.workers))
     results: list[DomainReport | None] = [None] * len(domains)

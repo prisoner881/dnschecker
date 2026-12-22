@@ -101,7 +101,8 @@ async def registration(ctx: Ctx) -> None:
         from ..whois import Whois
 
         if ctx.run.whois is None:
-            ctx.run.whois = Whois(port=ctx.settings.whois_port, proxy=ctx.settings.source_proxy)
+            ctx.run.whois = Whois(port=ctx.settings.whois_port, proxy=ctx.settings.source_proxy,
+                                  fresh_after=ctx.settings.fresh_after)
         info = await ctx.run.whois.lookup(reg)
         if info and info.get("not_found"):
             c.fail("not_registered", f"WHOIS ({info['server']}) reports {reg} as not registered")

@@ -216,8 +216,9 @@ class DNS:
     retry_delays: tuple[float, ...] = (0.5, 1.5)
 
     def __init__(self, backend: DnsBackend, concurrency: int = 64, timeout: float = 5.0, port: int = 53,
-                 dnssec_backend: DnsBackend | None = None):
+                 dnssec_backend: DnsBackend | None = None, fresh_after: float | None = None):
         self.backend = backend
+        self.fresh_after = fresh_after  # --fresh: marks recursive questions (the source cache's DNS listener)
         self.dnssec_backend = dnssec_backend or backend  # replaced when the resolver strips DNSSEC
         self.dnssec_fallback: DnsBackend | None = None  # DoH, consulted when an answer lacks signatures
         self.dnssec_note = ""
@@ -264,7 +265,13 @@ class DNS:
         import dns.flags
         import dns.message
 
-        q = dns.message.make_query(name or ".", rdtype, want_dnssec=dnssec, use_edns=0, payload=1232)
+        options = []
+        if self.fresh_after:
+            from .sharedcache import fresh_dns_option
+
+            options = [fresh_dns_option(self.fresh_after)]
+        q = dns.message.make_query(name or ".", rdtype, want_dnssec=dnssec, use_edns=0, payload=1232,
+                                   options=options)
         # CD on every lookup: a validating resolver then hands over the data of
         # a zone with broken DNSSEC instead of SERVFAIL, so the rest of the
         # analysis can proceed; the DNSSEC check does its own validation.

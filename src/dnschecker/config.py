@@ -61,6 +61,7 @@ class Settings:
     source_proxy: str = ""  # shared cache for public sources (sourcecache); never the domain's own servers
     source_ca: str = ""  # its CA certificate
     web_proxy: str = ""  # its web port: the pages of subdomain-takeover checks
+    fresh_after: float | None = None  # --fresh: the source cache refetches anything it stored before this
     whois_port: int = 43
     root_servers: list[str] = field(default_factory=list)  # empty = the real root servers
 

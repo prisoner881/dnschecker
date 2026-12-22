@@ -54,6 +54,13 @@ def build_parser() -> argparse.ArgumentParser:
     dns.add_argument("--web-proxy", metavar="URL",
                      help="fetch the pages of subdomain-takeover checks through the source cache's web port, which "
                           "keeps them, e.g. http://127.0.0.1:3129 (env: DNSCHECKER_WEB_PROXY)")
+    dns.add_argument("--no-source-cache", action="store_true",
+                     help="ask public sources directly; by default the shared source cache (sourcecache) is used "
+                          "when it is running (env: DNSCHECKER_SOURCE_CACHE=off)")
+    dns.add_argument("--fresh", action="store_true",
+                     help="the source cache fetches again every answer this run needs, even unexpired ones, keeps "
+                          "the new ones and serves them: for a domain that has just changed hands, registrar or DNS "
+                          "provider (env: DNSCHECKER_FRESH=1)")
     dns.add_argument("--doh-url", help="DNS-over-HTTPS endpoint (RFC 8484 wire format)")
     dns.add_argument("--no-direct", action="store_true",
                      help="never query authoritative servers directly (skips server, consistency and "
@@ -186,6 +193,20 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = apply_args(Settings.from_env(), args)
     fmt = output_format(args)
+
+    from . import sharedcache
+
+    note = sharedcache.apply_defaults(settings, "dnschecker", "DNSCHECKER", off=args.no_source_cache)
+    if args.fresh or sharedcache.env_fresh("DNSCHECKER"):
+        if not settings.source_proxy:
+            print("dnschecker: --fresh needs the source cache (sourcecache); none is in use", file=sys.stderr)
+            return 2
+        import time
+
+        settings.fresh_after = time.time()
+        note += "; fresh data asked for"
+    if note and not getattr(args, "quiet", False):
+        err.print(f"[dim]{note}[/dim]")
 
     info: dict = {}
     for proxy in (settings.source_proxy, settings.web_proxy):

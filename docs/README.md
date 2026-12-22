@@ -180,9 +180,13 @@ Each check has a confidence (`high`, `medium`, `low`) saying how sure the result
 
 `--passive` turns both off. The parent zone's servers, public resolvers, RDAP and CT are still queried.
 
-## Shared source cache (optional)
+## Shared source cache (used by default)
 
-With [sourcecache](https://github.com/prisoner881/sourcecache) running:
+When [sourcecache](https://github.com/prisoner881/sourcecache) is running, dnschecker uses it with no settings: at start-up it asks sourcecache's admin port (`http://127.0.0.1:8099/discover`) for its proxy, web port, DNS listener and CA certificate. Lookups at public sources then go through its proxy, subdomain-takeover pages through its web port, and recursive lookups through its DNS listener (unless `--resolver` is given); questions to a domain's own nameservers stay direct. When it is not running, everything is asked directly. The run's first line says which (`source cache: ...`). `--no-source-cache` or `DNSCHECKER_SOURCE_CACHE=off` turns it off; `DNSCHECKER_SOURCE_CACHE=<url>` names another discovery address; addresses given by hand (below) win.
+
+**`--fresh`** (`DNSCHECKER_FRESH=1`): for a domain that has just changed hands, registrar or DNS provider. sourcecache fetches again every answer this run needs, even unexpired ones, keeps the new ones and serves them (the run's start time goes with every request through it, and with recursive DNS questions to its listener). Repeats later in the run, and other tools, get the new copies.
+
+By hand, for example with sourcecache elsewhere:
 
 ```
 dnschecker example.com --source-proxy http://127.0.0.1:3128 --source-ca /path/to/sourcecache-ca.pem --resolver 127.0.0.2

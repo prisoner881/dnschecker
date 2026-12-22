@@ -8,3 +8,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 from dnschecker.lookups import RESERVED_TLDS  # noqa: E402
 
 RESERVED_TLDS.discard("test")
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_shared_cache_discovery(monkeypatch):
+    """Tests never find the sourcecache that may be running on this machine."""
+    monkeypatch.setenv("DNSCHECKER_SOURCE_CACHE", "off")
+    monkeypatch.delenv("DNSCHECKER_FRESH", raising=False)

@@ -10,6 +10,13 @@ identifiers, bump the first number (2.0.0).
 ## Unreleased (sourcecache branch feature/one-cache)
 
 ### Added
+- **The shared source cache by default.** With no addresses given, dnschecker asks sourcecache's
+  `/discover` (sourcecache 0.17.1) and uses its proxy, web port, DNS listener (unless `--resolver`)
+  and CA certificate; when it is not running, everything is asked directly. `--no-source-cache` /
+  `DNSCHECKER_SOURCE_CACHE=off` turns it off.
+- **`--fresh`** (`DNSCHECKER_FRESH=1`): sourcecache fetches again every answer the run needs, even
+  unexpired ones (header `X-Source-Cache-Fresh-After`, also on WHOIS's CONNECT; EDNS option 65432 on
+  recursive DNS questions), for a domain that has just changed hands, registrar or DNS provider.
 - **Subdomain-takeover pages through the shared cache's web port** (sourcecache 0.12.0), off unless
   set: `--web-proxy` / `DNSCHECKER_WEB_PROXY`. Redirects are followed hop by hop through it; its
   error for a site it could not reach counts as no answer.
